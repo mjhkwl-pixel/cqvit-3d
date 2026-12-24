@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>重庆旅游职业学院 · 3D 校园漫游</title>
+    <link rel="icon" type="image/jpeg" href="./textures/emblem.jpg" />
+    <meta name="description" content="重庆旅游职业学院（黔江校区）1:1 真实卫星测绘与高程地形 3D 自由探索校园" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="game-canvas" aria-label="重庆旅游职业学院 3D 场景"></canvas>
+
+    <div id="loading-overlay" role="status">
+      <div class="loading-card">
+        <img src="./textures/emblem.jpg" alt="重庆旅游职业学院校徽" class="loading-emblem" />
+        <h1>重庆旅游职业学院</h1>
+        <div class="loading-bar-track">
+          <div id="loading-bar" class="loading-bar-fill"></div>
+        </div>
+        <p id="loading-label">正在加载地形与建筑…</p>
+      </div>
+    </div>
+
+    <div id="building-labels" aria-hidden="true"></div>
+
+    <div id="hud" class="hud-hidden">
+      <!-- Top-Left Identity Badge -->
+      <header class="hud-badge glass">
+        <img src="./textures/emblem.jpg" alt="校徽" class="badge-emblem" />
+        <div class="badge-text">
+          <span class="badge-title">重庆旅游职业学院</span>
+          <span class="badge-sub" id="hud-coords">黔江 · 552m</span>
+        </div>
+      </header>
+
+      <!-- Top-Right Controls Bar -->
+      <div class="hud-toolbar glass">
+        <div class="seg-group" role="group" aria-label="时段">
+          <button type="button" class="seg-btn" data-tod="dawn">晨</button>
+          <button type="button" class="seg-btn active" data-tod="day">昼</button>
+          <button type="button" class="seg-btn" data-tod="dusk">暮</button>
+        </div>
+        <span class="toolbar-sep"></span>
+        <button type="button" id="btn-touch-mode" class="tool-btn touch-mode-btn pan-active" title="切换单指 360° 旋转 / 单指平移">
+          <span id="touch-mode-label">单指旋转</span>
+        </button>
+        <button type="button" id="btn-labels" class="tool-btn active" title="显示 / 隐藏建筑标注 (L)">标注</button>
+        <button type="button" id="btn-mode" class="tool-btn" title="切换漫步 / 航拍 (V)">
+          <span id="mode-label">漫步</span>
+        </button>
+        <button type="button" id="btn-audio" class="tool-btn icon-btn" title="环境音效">
+          <svg id="audio-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+        </button>
+        <button type="button" id="btn-help" class="tool-btn icon-btn" title="按键说明">?</button>
+      </div>
+
+      <!-- Compact Collapsible Keycap Panel -->
+      <aside id="help-panel" class="help-panel glass hidden">
+        <div class="help-row"><kbd>单指拖动</kbd><span>360° 自由旋转视角</span></div>
+        <div class="help-row"><kbd>左下摇杆</kbd><span>单指自由移动</span></div>
+        <div class="help-row"><kbd>单指旋转/平移</kbd><span>一键切换手势</span></div>
+        <div class="help-row"><kbd>滚轮 / 双指</kbd><span>自由放大缩小</span></div>
+        <div class="help-row"><kbd>左键拖拽</kbd><span>旋转视角</span></div>
+        <div class="help-row"><kbd>右键 / Shift</kbd><span>平移移动</span></div>
+        <div class="help-row"><kbd>W A S D</kbd><span>自由移动</span></div>
+        <div class="help-row"><kbd>Q / E</kbd><span>航拍升降</span></div>
+        <div class="help-row"><kbd>V / L</kbd><span>漫步航拍 / 标注</span></div>
+        <div class="help-row"><kbd>1 – 6 / 地图</kbd><span>快捷前往</span></div>
+      </aside>
+
+      <!-- Subtle Crosshair (visible only in Walk mode) -->
+      <div id="reticle" class="reticle"></div>
+
+      <!-- Bottom-Left Virtual Joystick (visible on touch/mobile viewports) -->
+      <div id="touch-joystick" class="touch-joystick" aria-label="单指移动摇杆">
+        <div class="joy-arrows" aria-hidden="true">
+          <span class="joy-arr up"></span>
+          <span class="joy-arr down"></span>
+          <span class="joy-arr left"></span>
+          <span class="joy-arr right"></span>
+        </div>
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+
+      <!-- Bottom-Center Fast Travel Bar -->
+      <nav id="landmark-bar" class="landmark-bar glass" aria-label="快捷地标">
+        <button type="button" class="lm-btn active" data-lm="0"><span class="lm-k">1</span>南门</button>
+        <button type="button" class="lm-btn" data-lm="1"><span class="lm-k">2</span>图书馆</button>
+        <button type="button" class="lm-btn" data-lm="2"><span class="lm-k">3</span>教学楼</button>
+        <button type="button" class="lm-btn" data-lm="3"><span class="lm-k">4</span>烹饪楼</button>
+        <button type="button" class="lm-btn" data-lm="4"><span class="lm-k">5</span>操场</button>
+        <button type="button" class="lm-btn" data-lm="5"><span class="lm-k">6</span>观峡</button>
+      </nav>
+
+      <!-- Compact Zoom Controls -->
+      <div class="zoom-controls glass" role="group" aria-label="缩放">
+        <button type="button" id="btn-zoom-in" class="zoom-btn" title="放大 (+)">+</button>
+        <button type="button" id="btn-zoom-out" class="zoom-btn" title="缩小 (−)">−</button>
+      </div>
+
+      <!-- Bottom-Right Minimap -->
+      <div class="minimap-wrap glass">
+        <canvas id="minimap" width="136" height="136"></canvas>
+        <div id="minimap-tip" class="minimap-tip hidden"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
