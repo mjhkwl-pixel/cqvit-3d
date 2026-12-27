@@ -100,14 +100,12 @@ export class CampusLabelsOverlay {
     // --- Services, Parking & Gates ---
     add('P3 停车区', 122, 189, 5.5, 'service', 60);
     add('P1 停车区', 122, 332, 5.5, 'service', 52);
-    add('峡谷美地（5–11栋）', 38, 452, 34.0, 'service', 56);
     addB('U01c', '医务室', 'service', 72, 4.5);
     for (const g of SECONDARY_GATES) {
       add(g.label, g.x, g.z, 6.5, 'service', g.id === 'G03' ? 78 : 74);
     }
     add('邮政快递', 24.5, 125, 5.5, 'service', 58);
     add('顺丰快递', -76, 308, 6.0, 'service', 58);
-    add('沸城时代', -114, 103, 24.0, 'service', 50);
 
     // Pre-sort descending by priority for overlap culling
     this.items.sort((a, b) => b.priority - a.priority);

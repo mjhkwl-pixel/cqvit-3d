@@ -493,10 +493,13 @@ function createAsphaltTex(aniso: number) {
   const S = 256;
   const [c, ctx] = makeCanvas(S, S);
   const [hc, hctx] = makeCanvas(S, S);
+  const [rc, rctx] = makeCanvas(S, S);
   ctx.fillStyle = '#40454b';
   ctx.fillRect(0, 0, S, S);
   hctx.fillStyle = '#808080';
   hctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = '#cfcfcf';
+  rctx.fillRect(0, 0, S, S);
   const rnd = seeded(555);
   for (let i = 0; i < 6500; i++) {
     const v = 56 + Math.round((rnd() - 0.5) * 18);
@@ -505,39 +508,71 @@ function createAsphaltTex(aniso: number) {
     const hv = 104 + Math.round(rnd() * 48);
     hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
     hctx.fillRect(rnd() * S, rnd() * S, 2, 2);
+    const rv = 188 + Math.round((rnd() - 0.5) * 44);
+    rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rctx.fillRect(rnd() * S, rnd() * S, 2, 2);
   }
-  return { map: finishTex(c, aniso, true), normalMap: makeNormalFromHeight(hc, 0.7) };
+  return {
+    map: finishTex(c, aniso, true),
+    normalMap: makeNormalFromHeight(hc, 0.72),
+    roughnessMap: finishTex(rc, aniso, false),
+  };
 }
 
 function createAsphaltLaneTex(aniso: number) {
   const S = 256;
   const [c, ctx] = makeCanvas(S, S);
   const [hc, hctx] = makeCanvas(S, S);
-  ctx.fillStyle = '#3f444a';
+  const [rc, rctx] = makeCanvas(S, S);
+  ctx.fillStyle = '#3d4248';
   ctx.fillRect(0, 0, S, S);
   hctx.fillStyle = '#808080';
   hctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = '#d4d4d4';
+  rctx.fillRect(0, 0, S, S);
   const rnd = seeded(557);
-  for (let i = 0; i < 6000; i++) {
-    const v = 56 + Math.round((rnd() - 0.5) * 16);
+  for (let i = 0; i < 6500; i++) {
+    const v = 55 + Math.round((rnd() - 0.5) * 16);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
     ctx.fillRect(rnd() * S, rnd() * S, 2, 2);
     const hv = 106 + Math.round(rnd() * 44);
     hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
     hctx.fillRect(rnd() * S, rnd() * S, 2, 2);
+    const rv = 198 + Math.round((rnd() - 0.5) * 38);
+    rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rctx.fillRect(rnd() * S, rnd() * S, 2, 2);
   }
-  // Subtle dark wheel-wear tracks for realistic weathered campus asphalt
-  ctx.fillStyle = 'rgba(26,28,32,0.22)';
+  // Subtle dark wheel-wear tracks (slightly lower roughness = polished tire ruts catching dusk sky & lamps)
+  ctx.fillStyle = 'rgba(24,26,30,0.24)';
   ctx.fillRect(S * 0.23, 0, 26, S);
   ctx.fillRect(S * 0.67, 0, 26, S);
+  rctx.fillStyle = 'rgba(130,130,130,0.58)';
+  rctx.fillRect(S * 0.23, 0, 26, S);
+  rctx.fillRect(S * 0.67, 0, 26, S);
+  // Subtle hairline weathered tar crack
+  ctx.strokeStyle = 'rgba(22,24,28,0.32)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(42, 0); ctx.lineTo(54, 78); ctx.lineTo(48, 160); ctx.lineTo(60, 256);
+  ctx.stroke();
   // Crisp edge shoulder lines & center dashed yellow line
-  ctx.fillStyle = 'rgba(238,238,232,0.78)';
+  ctx.fillStyle = 'rgba(238,238,232,0.80)';
   ctx.fillRect(6, 0, 6, S);
   ctx.fillRect(S - 12, 0, 6, S);
-  ctx.fillStyle = 'rgba(242,216,138,0.82)';
+  ctx.fillStyle = 'rgba(242,216,138,0.84)';
   ctx.fillRect(S / 2 - 3.5, 18, 7, 90);
   ctx.fillRect(S / 2 - 3.5, 146, 7, 90);
-  return { map: finishTex(c, aniso, true), normalMap: makeNormalFromHeight(hc, 0.72) };
+  // Slightly matte painted stripes
+  rctx.fillStyle = 'rgba(180,180,180,0.85)';
+  rctx.fillRect(6, 0, 6, S);
+  rctx.fillRect(S - 12, 0, 6, S);
+  rctx.fillRect(S / 2 - 3.5, 18, 7, 90);
+  rctx.fillRect(S / 2 - 3.5, 146, 7, 90);
+  return {
+    map: finishTex(c, aniso, true),
+    normalMap: makeNormalFromHeight(hc, 0.78),
+    roughnessMap: finishTex(rc, aniso, false),
+  };
 }
 
 function createStoneMasonryTex(aniso: number) {
@@ -772,18 +807,18 @@ export function createPbrLibrary(aniso: number): PbrMaterialSet {
 
   const dormBlueFacade = mkFacadeMat(
     createFacadeSet({
-      wallRgb: '#b4c0cc', bandRgb: '#6f859c', spandrelRgb: '#eaecef',
-      bays: 6, floors: 6, winW: 0.72, winH: 0.58, balcony: true, seed: 209, aniso, litRatio: 0.36,
+      wallRgb: '#bdc8d2', bandRgb: '#6f859c', spandrelRgb: '#eef0f2',
+      bays: 6, floors: 6, winW: 0.76, winH: 0.62, balcony: true, seed: 209, aniso, litRatio: 0.36,
     }),
     0.64, 0.08
   );
 
   const dormEastFacade = mkFacadeMat(
     createFacadeSet({
-      wallRgb: '#b9b5ae', bandRgb: '#6a3338', spandrelRgb: '#e3e0da',
-      bays: 6, floors: 6, winW: 0.70, winH: 0.58, balcony: true, seed: 215, aniso, litRatio: 0.38,
+      wallRgb: '#cbc5bc', bandRgb: '#72383c', spandrelRgb: '#ece8e0',
+      bays: 6, floors: 6, winW: 0.76, winH: 0.64, balcony: true, seed: 215, aniso, litRatio: 0.38,
     }),
-    0.64, 0.06
+    0.62, 0.06
   );
 
   const coralEnd = createTiledTexture([188, 92, 82], [142, 68, 60], 12, 18, 16, 33, aniso, 1.0);
@@ -821,12 +856,13 @@ export function createPbrLibrary(aniso: number): PbrMaterialSet {
     0.68, 0.06
   );
 
+  // Warm champagne-beige / greige Qianjiang residential high-rises (matching real stadium & basketball photos!)
   const cityDarkFacade = mkFacadeMat(
     createFacadeSet({
-      wallRgb: '#7d838b', spandrelRgb: '#a6adb5',
-      bays: 5, floors: 12, winW: 0.68, winH: 0.56, seed: 402, aniso, litRatio: 0.34,
+      wallRgb: '#c8b9a3', bandRgb: '#6f5c4e', spandrelRgb: '#eae1d2',
+      bays: 5, floors: 12, winW: 0.70, winH: 0.58, balcony: true, seed: 402, aniso, litRatio: 0.34,
     }),
-    0.58, 0.16
+    0.64, 0.08
   );
 
   // 5. Perforated bronze louver (gaokao_1551083269_full.jpg!)
@@ -968,13 +1004,13 @@ export function createPbrLibrary(aniso: number): PbrMaterialSet {
 
   const asp = createAsphaltTex(aniso);
   const asphaltRoad = new THREE.MeshStandardMaterial({
-    map: asp.map, normalMap: asp.normalMap, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.45,
+    map: asp.map, normalMap: asp.normalMap, roughnessMap: asp.roughnessMap, roughness: 1.0, metalness: 0.05, envMapIntensity: 0.52,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   });
 
   const aspLane = createAsphaltLaneTex(aniso);
   const asphaltLane = new THREE.MeshStandardMaterial({
-    map: aspLane.map, normalMap: aspLane.normalMap, roughness: 0.76, metalness: 0.04, envMapIntensity: 0.45,
+    map: aspLane.map, normalMap: aspLane.normalMap, roughnessMap: aspLane.roughnessMap, roughness: 1.0, metalness: 0.05, envMapIntensity: 0.55,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3,
   });
 
@@ -1125,9 +1161,15 @@ export function createPbrLibrary(aniso: number): PbrMaterialSet {
   });
 
   const setNightFactor = (night: number) => {
-    const ei = night * 1.15;
     for (const m of windowGlowMats) {
-      m.emissiveIntensity = ei;
+      if (m.userData.dayEmissive === undefined) {
+        m.userData.dayEmissive = m.emissiveIntensity;
+        // Facades with baked window emissive maps glow brighter at night; white fascia signs stay restrained
+        m.userData.nightBoost = m.emissiveMap && m.emissiveMap !== m.map ? 1.15 : 0.42;
+      }
+      const dayEi = m.userData.dayEmissive as number;
+      const boost = m.userData.nightBoost as number;
+      m.emissiveIntensity = dayEi + night * boost;
     }
   };
 

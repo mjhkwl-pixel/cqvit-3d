@@ -73,7 +73,7 @@
         <div class="help-row"><kbd>左键拖拽</kbd><span>旋转视角</span></div>
         <div class="help-row"><kbd>右键 / Shift</kbd><span>平移移动</span></div>
         <div class="help-row"><kbd>W A S D</kbd><span>自由移动</span></div>
-        <div class="help-row"><kbd>Q / E</kbd><span>航拍升降</span></div>
+        <div class="help-row"><kbd>Q / E / ▲▼</kbd><span>航拍升降高度</span></div>
         <div class="help-row"><kbd>V / L</kbd><span>漫步航拍 / 标注</span></div>
         <div class="help-row"><kbd>1 – 6 / 地图</kbd><span>快捷前往</span></div>
       </aside>
@@ -99,8 +99,14 @@
         <button type="button" class="lm-btn" data-lm="2"><span class="lm-k">3</span>教学楼</button>
         <button type="button" class="lm-btn" data-lm="3"><span class="lm-k">4</span>烹饪楼</button>
         <button type="button" class="lm-btn" data-lm="4"><span class="lm-k">5</span>操场</button>
-        <button type="button" class="lm-btn" data-lm="5"><span class="lm-k">6</span>观峡</button>
+        <button type="button" class="lm-btn" data-lm="5"><span class="lm-k">6</span>全景</button>
       </nav>
+
+      <!-- Compact Vertical Elevation Controls (touch & desktop drone rise/descend) -->
+      <div class="elev-controls glass" role="group" aria-label="升降高度">
+        <button type="button" id="btn-elev-up" class="zoom-btn elev-btn" title="升高视角 (按住 / E)">▲</button>
+        <button type="button" id="btn-elev-down" class="zoom-btn elev-btn" title="降低视角 (按住 / Q)">▼</button>
+      </div>
 
       <!-- Compact Zoom Controls -->
       <div class="zoom-controls glass" role="group" aria-label="缩放">

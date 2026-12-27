@@ -25,77 +25,93 @@ interface TodConfig {
   envIntensity: number;
   bloomStrength: number;
   nightFactor: number; // 0 = bright day, 1 = glowing lamps/windows
+  gradeContrast: number;
+  gradeSaturation: number;
+  gradeLift: [number, number, number];
+  gradeGain: [number, number, number];
 }
 
 const TOD_PRESETS: Record<TimeOfDay, TodConfig> = {
   dawn: {
-    sunElevDeg: 15,
-    sunAzimDeg: 102,
-    sunColor: 0xffc088,
+    sunElevDeg: 18,
+    sunAzimDeg: 108,
+    sunColor: 0xffcda0,
     sunIntensity: 2.95,
-    hemiSky: 0x86a8d6,
-    hemiGround: 0x4c4239,
+    hemiSky: 0xb2cae6,
+    hemiGround: 0x76695c,
     hemiIntensity: 0.56,
-    fillColor: 0x7da0d6,
-    fillIntensity: 0.34,
-    zenith: new THREE.Color(0x285496),
-    horizon: new THREE.Color(0xf2c2a8),
-    groundTint: new THREE.Color(0x454e5d),
-    sunGlowColor: new THREE.Color(0xffc996),
-    fogColor: 0xdcc0b4,
-    fogDensity: 0.00056,
+    fillColor: 0xb2c4dc,
+    fillIntensity: 0.18,
+    zenith: new THREE.Color(0x3a64a2),
+    horizon: new THREE.Color(0xf0cab4),
+    groundTint: new THREE.Color(0xcbc0ba),
+    sunGlowColor: new THREE.Color(0xffd0a2),
+    fogColor: 0xdfcabf,
+    fogDensity: 0.00018,
     exposure: 1.09,
-    cloudTint: new THREE.Color(0xffe1cb),
-    cloudOpacity: 0.50,
-    envIntensity: 0.48,
-    bloomStrength: 0.20,
-    nightFactor: 0.52,
+    cloudTint: new THREE.Color(0xffe8d8),
+    cloudOpacity: 0.52,
+    envIntensity: 0.44,
+    bloomStrength: 0.15,
+    nightFactor: 0.46,
+    gradeContrast: 1.08,
+    gradeSaturation: 1.06,
+    gradeLift: [0.006, 0.004, 0.008],
+    gradeGain: [1.02, 1.00, 0.97],
   },
   day: {
-    sunElevDeg: 33,
-    sunAzimDeg: 136, // Crisp SE architectural sun raking across facades & casting deep diagonal shadows
-    sunColor: 0xffebd0,
-    sunIntensity: 3.75,
-    hemiSky: 0x76aaeb,
-    hemiGround: 0x4f463b,
-    hemiIntensity: 0.58,
-    fillColor: 0x87b2e6,
-    fillIntensity: 0.32,
-    zenith: new THREE.Color(0x1f64c4),
-    horizon: new THREE.Color(0xdceaf6),
-    groundTint: new THREE.Color(0x5e7068),
-    sunGlowColor: new THREE.Color(0xfff1cf),
-    fogColor: 0xcfe0ee,
-    fogDensity: 0.00048,
-    exposure: 1.08,
+    sunElevDeg: 38,
+    sunAzimDeg: 132, // Crisp architectural SE diagonal light sculpting louvers, stairs, arches & colonnades
+    sunColor: 0xfff2dc,
+    sunIntensity: 3.10,
+    hemiSky: 0xc8dcf0, // Natural airy skylight — keeps concrete neutral grey instead of vivid blue!
+    hemiGround: 0x8a7e6e, // Warm natural ground bounce into shaded overhangs & eaves
+    hemiIntensity: 0.50,
+    fillColor: 0xd4dfec,
+    fillIntensity: 0.14,
+    zenith: new THREE.Color(0x3876c8),
+    horizon: new THREE.Color(0xe3edf5),
+    groundTint: new THREE.Color(0xd2e0ec),
+    sunGlowColor: new THREE.Color(0xfff4d8),
+    fogColor: 0xd8e4ef,
+    fogDensity: 0.00016,
+    exposure: 1.05,
     cloudTint: new THREE.Color(0xffffff),
-    cloudOpacity: 0.62,
-    envIntensity: 0.46,
-    bloomStrength: 0.12,
+    cloudOpacity: 0.60,
+    envIntensity: 0.42,
+    bloomStrength: 0.07,
     nightFactor: 0.0,
+    gradeContrast: 1.08,
+    gradeSaturation: 1.05,
+    gradeLift: [0.0, 0.0, 0.0],
+    gradeGain: [1.015, 1.005, 0.985],
   },
   dusk: {
-    sunElevDeg: 12,
-    sunAzimDeg: 252, // WSW golden-hour raking light across Qianjiang Canyon
-    sunColor: 0xff9e54,
-    sunIntensity: 3.25,
-    hemiSky: 0x6f84b4,
-    hemiGround: 0x453b34,
-    hemiIntensity: 0.58,
-    fillColor: 0x6e8ac2,
-    fillIntensity: 0.34,
-    zenith: new THREE.Color(0x1a305b),
-    horizon: new THREE.Color(0xe88f64),
-    groundTint: new THREE.Color(0x333642),
-    sunGlowColor: new THREE.Color(0xffb166),
-    fogColor: 0xc28973,
-    fogDensity: 0.00054,
-    exposure: 1.14,
-    cloudTint: new THREE.Color(0xffbe96),
+    sunElevDeg: 11,
+    sunAzimDeg: 250, // Golden-hour WSW raking light
+    sunColor: 0xffa45e,
+    sunIntensity: 3.15,
+    hemiSky: 0x8ea2c6, // Clean twilight blue-hour skylight keeping grass & architecture crisp and readable
+    hemiGround: 0x625347,
+    hemiIntensity: 0.64,
+    fillColor: 0x8ca0c4,
+    fillIntensity: 0.24,
+    zenith: new THREE.Color(0x213a6c),
+    horizon: new THREE.Color(0xea9a70),
+    groundTint: new THREE.Color(0x3e475c),
+    sunGlowColor: new THREE.Color(0xffb873),
+    fogColor: 0xc89a84,
+    fogDensity: 0.00018,
+    exposure: 1.18,
+    cloudTint: new THREE.Color(0xffcca8),
     cloudOpacity: 0.56,
     envIntensity: 0.52,
-    bloomStrength: 0.22,
-    nightFactor: 0.88,
+    bloomStrength: 0.21,
+    nightFactor: 0.85,
+    gradeContrast: 1.09,
+    gradeSaturation: 1.08,
+    gradeLift: [0.008, 0.007, 0.014],
+    gradeGain: [1.03, 1.00, 0.96],
   },
 };
 
@@ -120,6 +136,7 @@ export function createSkySystem(rig: SceneRig, onNightFactor?: (n: number) => vo
     uSunGlow: { value: TOD_PRESETS.day.sunGlowColor.clone() },
     uCloudTint: { value: TOD_PRESETS.day.cloudTint.clone() },
     uCloudOpacity: { value: TOD_PRESETS.day.cloudOpacity },
+    uNightFactor: { value: TOD_PRESETS.day.nightFactor },
     uTime: { value: 0 },
   };
 
@@ -145,6 +162,7 @@ export function createSkySystem(rig: SceneRig, onNightFactor?: (n: number) => vo
       uniform vec3 uSunGlow;
       uniform vec3 uCloudTint;
       uniform float uCloudOpacity;
+      uniform float uNightFactor;
       uniform float uTime;
       varying vec3 vWorldDir;
 
@@ -175,6 +193,7 @@ export function createSkySystem(rig: SceneRig, onNightFactor?: (n: number) => vo
 
       void main() {
         vec3 d = normalize(vWorldDir);
+        vec3 sunDir = normalize(uSunDir);
         float h = d.y;
 
         // Crisp Rayleigh sky gradient with warm luminous horizon haze
@@ -185,24 +204,66 @@ export function createSkySystem(rig: SceneRig, onNightFactor?: (n: number) => vo
           col = mix(uHorizon, uGround, clamp(-h * 3.5, 0.0, 1.0));
         }
 
-        // Mie forward scattering + sun disc
-        float mu = max(dot(d, normalize(uSunDir)), 0.0);
-        col += uSunGlow * pow(mu, 8.0) * 0.24;
-        col += uSunGlow * pow(mu, 88.0) * 0.65;
-        float disc = smoothstep(0.99935, 0.99972, mu);
-        col = mix(col, vec3(1.0, 0.97, 0.90) * 2.2, disc * step(-0.02, h));
+        // Azimuthal horizon warming near low sun during golden hour / dawn
+        float mu = max(dot(d, sunDir), 0.0);
+        float horizonBand = exp(-max(h, 0.0) * 9.5) * step(-0.08, h);
+        col += uSunGlow * horizonBand * pow(mu, 2.2) * (0.14 + uNightFactor * 0.24);
 
-        // Crisp layered fair-weather cumulus clouds with bright sunlit edges
+        // Mie forward scattering + solar disc
+        col += uSunGlow * pow(mu, 8.0) * 0.26;
+        col += uSunGlow * pow(mu, 88.0) * 0.68;
+        float disc = smoothstep(0.99932, 0.99972, mu);
+        col = mix(col, vec3(1.0, 0.97, 0.90) * 2.3, disc * step(-0.02, h));
+
+        // Subtle twilight stars & crescent-tinted moon opposite the low sun
+        float starMask = smoothstep(0.32, 0.85, uNightFactor) * smoothstep(0.10, 0.44, h);
+        if (starMask > 0.01) {
+          vec2 suv = d.xz / (h + 0.35) * 95.0;
+          vec2 cell = floor(suv);
+          vec2 f = fract(suv) - 0.5;
+          float rnd = hash(cell);
+          if (rnd > 0.985) {
+            vec2 jitter = (vec2(hash(cell + 17.3), hash(cell + 43.1)) - 0.5) * 0.6;
+            float dist = length(f - jitter);
+            float twinkle = 0.72 + 0.28 * sin(uTime * (1.8 + rnd * 3.5) + rnd * 62.8);
+            float star = smoothstep(0.13, 0.02, dist) * twinkle;
+            vec3 starCol = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.94, 0.82), fract(rnd * 37.0));
+            col += starCol * star * starMask * 0.95;
+          }
+          // Soft lunar disc & atmospheric ring on the high opposite sky dome
+          vec3 moonDir = normalize(vec3(-sunDir.x * 0.85, max(0.32, -sunDir.y + 0.58), -sunDir.z * 0.85));
+          float mmu = max(dot(d, moonDir), 0.0);
+          col += vec3(0.76, 0.84, 1.0) * pow(mmu, 26.0) * 0.22 * starMask;
+          float moonDisc = smoothstep(0.99945, 0.99968, mmu);
+          float moonShadow = smoothstep(0.99935, 0.99965, dot(d, normalize(moonDir + vec3(0.014, 0.008, 0.0))));
+          float crescent = clamp(moonDisc * (1.0 - moonShadow * 0.72), 0.0, 1.0);
+          col += vec3(1.0, 0.98, 0.92) * crescent * 1.35 * smoothstep(0.36, 0.82, uNightFactor);
+        }
+
+        // High-altitude wispy cirrus streaks catching dawn/dusk rim glow
+        if (h > 0.03) {
+          vec2 cuv = d.xz / (h + 0.24) * 0.95;
+          float c1 = fbm(vec2(cuv.x * 2.2 + uTime * 0.004, cuv.y * 0.55 - uTime * 0.002));
+          float cirrus = smoothstep(0.56, 0.84, c1) * smoothstep(0.03, 0.24, h);
+          vec3 cirrusCol = mix(uCloudTint, uSunGlow * 1.15, uNightFactor * 0.55 + pow(mu, 3.0) * 0.35);
+          col = mix(col, cirrusCol, cirrus * uCloudOpacity * 0.28);
+        }
+
+        // Crisp layered fair-weather cumulus clouds with bright sunlit rims & shadow underbelly
         if (h > 0.025) {
           vec2 uv = d.xz / (h + 0.19) * 1.75;
           float n1 = fbm(uv + vec2(uTime * 0.007, uTime * 0.003));
           float n2 = fbm(uv * 2.8 - vec2(uTime * 0.011, 0.0));
-          float cov = smoothstep(0.51, 0.79, n1 * 0.72 + n2 * 0.28);
+          float cov = smoothstep(0.50, 0.78, n1 * 0.72 + n2 * 0.28);
+          // Offset sample toward sun for subtle self-shadowing across cloud puffs
+          vec2 sunOff = normalize(sunDir.xz + vec2(1e-4)) * 0.09;
+          float nSun = fbm(uv + sunOff + vec2(uTime * 0.007, uTime * 0.003));
+          float litEdge = clamp(0.52 + (n1 - nSun) * 2.4 + mu * 0.34, 0.0, 1.0);
           float detail = smoothstep(0.35, 0.85, n2 + mu * 0.28);
           float horizonFade = smoothstep(0.025, 0.20, h);
-          vec3 cloudShadow = mix(uHorizon * 0.84, vec3(0.76, 0.83, 0.92), 0.55);
-          vec3 cloudLit = uCloudTint * (1.06 + pow(mu, 4.0) * 0.22);
-          vec3 cloudCol = mix(cloudShadow, cloudLit, 0.38 + detail * 0.62);
+          vec3 cloudShadow = mix(uHorizon * 0.76, vec3(0.56, 0.65, 0.80), 0.48 + uNightFactor * 0.25);
+          vec3 cloudLit = uCloudTint * (1.06 + pow(mu, 4.0) * 0.28);
+          vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(litEdge * 0.62 + detail * 0.38, 0.0, 1.0));
           col = mix(col, cloudCol, cov * horizonFade * uCloudOpacity);
         }
 
@@ -248,6 +309,7 @@ export function createSkySystem(rig: SceneRig, onNightFactor?: (n: number) => vo
     uniforms.uSunGlow.value.copy(cfg.sunGlowColor);
     uniforms.uCloudTint.value.copy(cfg.cloudTint);
     uniforms.uCloudOpacity.value = cfg.cloudOpacity;
+    uniforms.uNightFactor.value = cfg.nightFactor;
 
     sunLight.color.setHex(cfg.sunColor);
     sunLight.intensity = cfg.sunIntensity;
@@ -265,6 +327,12 @@ export function createSkySystem(rig: SceneRig, onNightFactor?: (n: number) => vo
     renderer.toneMappingExposure = cfg.exposure;
     scene.environmentIntensity = cfg.envIntensity;
     rig.setBloomStrength(cfg.bloomStrength);
+    rig.setGrade({
+      contrast: cfg.gradeContrast,
+      saturation: cfg.gradeSaturation,
+      lift: cfg.gradeLift,
+      gain: cfg.gradeGain,
+    });
 
     currentNight = cfg.nightFactor;
     onNightFactor?.(currentNight);

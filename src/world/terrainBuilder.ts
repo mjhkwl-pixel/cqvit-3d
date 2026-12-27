@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CampusHeightfield, SatBounds } from '../core/heightfield';
+import { CAMPUS_BOUNDARY_POLY, signedDistToCampusPoly } from '../data/campusData';
 
 function seeded(seed: number): () => number {
   let s = seed >>> 0;
@@ -26,16 +27,16 @@ function finishRepeatTex(c: HTMLCanvasElement, aniso: number): THREE.CanvasTextu
 
 /** Synthesize 4 crisp, seamless 256x256 PBR terrain detail layers so ground never looks like a blurry satellite photo. */
 function buildTerrainPbrLayers(aniso: number) {
-  // 1. Subtropical lush Chongqing lawn turf (olive/camphor green blades + clover & warm tips)
+  // 1. Subtropical lush Chongqing lawn turf (fresh manicured campus grass blades + clover & warm tips)
   const [gc, gctx] = makeCanvas(256);
   const grnd = seeded(901);
-  gctx.fillStyle = '#486638';
+  gctx.fillStyle = '#4f7a37';
   gctx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 420; i++) {
     const x = grnd() * 256;
     const y = grnd() * 256;
     const r = 8 + grnd() * 22;
-    gctx.fillStyle = grnd() > 0.45 ? 'rgba(92,124,62,0.12)' : 'rgba(38,58,28,0.16)';
+    gctx.fillStyle = grnd() > 0.45 ? 'rgba(112,152,72,0.14)' : 'rgba(54,84,36,0.14)';
     for (const ox of [-256, 0, 256]) {
       for (const oy of [-256, 0, 256]) {
         if (x + ox + r < 0 || x + ox - r > 256 || y + oy + r < 0 || y + oy - r > 256) continue;
@@ -45,8 +46,8 @@ function buildTerrainPbrLayers(aniso: number) {
       }
     }
   }
-  const bladeCols = ['#365229', '#496b36', '#5c7f41', '#6a8b48', '#2d4422', '#758d4d'];
-  for (let i = 0; i < 9500; i++) {
+  const bladeCols = ['#3d652a', '#4f7c35', '#629040', '#729e4a', '#355824', '#80aa52'];
+  for (let i = 0; i < 11000; i++) {
     const x = grnd() * 256;
     const y = grnd() * 256;
     const len = 3 + grnd() * 5;
@@ -189,178 +190,168 @@ function buildGridGeometry(
   return geo;
 }
 
+function buildCampusMaskTexture(
+  bounds: { xMin: number; xMax: number; zMin: number; zMax: number },
+  poly: [number, number][]
+): THREE.DataTexture {
+  const W = 320;
+  const H = 520;
+  const data = new Uint8Array(W * H * 4);
+  let pMinX = Infinity, pMaxX = -Infinity, pMinZ = Infinity, pMaxZ = -Infinity;
+  for (const [px, pz] of poly) {
+    if (px < pMinX) pMinX = px;
+    if (px > pMaxX) pMaxX = px;
+    if (pz < pMinZ) pMinZ = pz;
+    if (pz > pMaxZ) pMaxZ = pz;
+  }
+  const pad = 10;
+  const spanX = bounds.xMax - bounds.xMin;
+  const spanZ = bounds.zMax - bounds.zMin;
+  const range = 8.0;
+
+  for (let iy = 0; iy < H; iy++) {
+    const z = bounds.zMin + ((iy + 0.5) / H) * spanZ;
+    const zFar = z < pMinZ - pad || z > pMaxZ + pad;
+    for (let ix = 0; ix < W; ix++) {
+      const idx = (iy * W + ix) * 4;
+      let val = 0;
+      if (!zFar) {
+        const x = bounds.xMin + ((ix + 0.5) / W) * spanX;
+        if (x >= pMinX - pad && x <= pMaxX + pad) {
+          const sd = signedDistToCampusPoly(x, z, poly); // negative inside, positive outside
+          val = Math.round(Math.max(0, Math.min(1, (range - sd) / (range * 2))) * 255);
+        }
+      }
+      data[idx] = val;
+      data[idx + 1] = val;
+      data[idx + 2] = val;
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Clean vertical architectural maquette skirt wrapping CAMPUS_BOUNDARY_POLY down to a flat datum base. */
+function buildCampusCutawaySkirt(
+  hf: CampusHeightfield,
+  poly: [number, number][],
+  baseY = -10.0
+): THREE.Group {
+  const g = new THREE.Group();
+  const dense: [number, number][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const steps = Math.max(1, Math.ceil(len / 2.0));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      dense.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
+    }
+  }
+
+  const n = dense.length;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const soilCol = new THREE.Color(0xaba295);
+  const midCol = new THREE.Color(0x8f949a);
+  const botCol = new THREE.Color(0x767c84);
+  const tmpCol = new THREE.Color();
+
+  // 3 vertical bands per station: top ground lip -> subsoil cut (2.2m down) -> flat plinth base
+  for (let i = 0; i <= n; i++) {
+    const [x, z] = dense[i % n];
+    const yTop = hf.getCampusHeight(x, z) + 0.04;
+    const yMid = Math.max(baseY + 0.5, yTop - 2.4);
+    positions.push(
+      x, yTop, z,
+      x, yMid, z,
+      x, baseY, z
+    );
+    colors.push(
+      soilCol.r, soilCol.g, soilCol.b,
+      midCol.r, midCol.g, midCol.b,
+      botCol.r, botCol.g, botCol.b
+    );
+    if (i < n) {
+      const a0 = i * 3;
+      const a1 = a0 + 1;
+      const a2 = a0 + 2;
+      const b0 = (i + 1) * 3;
+      const b1 = b0 + 1;
+      const b2 = b0 + 2;
+      // Winding verified outward for CW/CCW signed-area < 0 polygon in XZ
+      indices.push(a0, a1, b0, a1, b1, b0);
+      indices.push(a1, a2, b1, a2, b2, b1);
+    }
+  }
+
+  const skirtGeo = new THREE.BufferGeometry();
+  skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  skirtGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  skirtGeo.setIndex(indices);
+  skirtGeo.computeVertexNormals();
+  const skirtMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.25,
+    side: THREE.DoubleSide,
+  });
+  const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+  skirtMesh.receiveShadow = true;
+  skirtMesh.castShadow = false;
+  g.add(skirtMesh);
+
+  // Subtle recessed dark-slate bottom cap so peeking underneath never reveals a hollow shell
+  const capShape = new THREE.Shape();
+  poly.forEach(([x, z], idx) => {
+    if (idx === 0) capShape.moveTo(x, z);
+    else capShape.lineTo(x, z);
+  });
+  capShape.closePath();
+  const capGeo = new THREE.ShapeGeometry(capShape);
+  capGeo.rotateX(Math.PI / 2);
+  tmpCol.setHex(0x3a3f46);
+  const capMat = new THREE.MeshStandardMaterial({
+    color: tmpCol,
+    roughness: 0.95,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  const capMesh = new THREE.Mesh(capGeo, capMat);
+  capMesh.position.y = baseY;
+  g.add(capMesh);
+
+  return g;
+}
+
 export async function buildTerrains(
   scene: THREE.Scene,
   hf: CampusHeightfield,
   satBounds: SatBounds,
   aniso: number
-): Promise<{ outerMesh: THREE.Mesh; campusMesh: THREE.Mesh }> {
+): Promise<{ campusMesh: THREE.Mesh; update: (timeSec: number) => void }> {
   const loader = new THREE.TextureLoader();
-  const [campusSat, outerSat] = await Promise.all([
-    loader.loadAsync('./textures/campus_sat.jpg'),
-    loader.loadAsync('./textures/outer_sat.jpg'),
-  ]);
+  const campusSat = await loader.loadAsync('./textures/campus_sat.jpg');
   campusSat.colorSpace = THREE.SRGBColorSpace;
   campusSat.anisotropy = aniso;
   campusSat.wrapS = campusSat.wrapT = THREE.ClampToEdgeWrapping;
 
-  outerSat.colorSpace = THREE.SRGBColorSpace;
-  outerSat.anisotropy = aniso;
-  outerSat.wrapS = outerSat.wrapT = THREE.ClampToEdgeWrapping;
-
   const { tGrass, tPave, tEarth, tRock } = buildTerrainPbrLayers(aniso);
-
-  // --- 1. Outer 2.7km x 2.7km Qianjiang Urban Canyon & Wuling Mountains ---
-  const om = hf.outer.meta;
   const cm = hf.campus.meta;
-  const outerGeo = buildGridGeometry(
-    om.nx,
-    om.nz,
-    om.xMin,
-    om.xMax,
-    om.zMin,
-    om.zMax,
-    (x, z) => {
-      const oh = hf.getOuterHeight(x, z);
-      // Keep outerMesh guaranteed strictly BELOW campusMesh everywhere inside campus bounds
-      const edgeDist = Math.min(x - cm.xMin, cm.xMax - x, z - cm.zMin, cm.zMax - z);
-      if (edgeDist > 0) {
-        const ch = hf.getCampusHeight(x, z);
-        const t = Math.min(1, edgeDist / 16);
-        const below = Math.min(oh - 1.8, ch - 4.5);
-        return (oh - 0.08) + (below - (oh - 0.08)) * t;
-      }
-      return oh - 0.08;
-    },
-    satBounds.outer
-  );
+  const campusMaskTex = buildCampusMaskTexture(cm, CAMPUS_BOUNDARY_POLY);
 
-  // Multi-layer PBR outer terrain: satellite used ONLY as semantic vegetation/urban weight guide!
-  const outerMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.95,
-    metalness: 0.0,
-    envMapIntensity: 0.20,
-  });
-  outerMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uOuterSat = { value: outerSat };
-    shader.uniforms.uGrass = { value: tGrass };
-    shader.uniforms.uPave = { value: tPave };
-    shader.uniforms.uEarth = { value: tEarth };
-    shader.uniforms.uRock = { value: tRock };
-    shader.uniforms.uSatBounds = {
-      value: new THREE.Vector4(
-        satBounds.outer.xMin,
-        satBounds.outer.zMin,
-        satBounds.outer.xMax,
-        satBounds.outer.zMax
-      ),
-    };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         varying vec3 vTerrainWorldPos;
-         varying vec3 vTerrainWorldNormal;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         vec4 twp = modelMatrix * vec4(transformed, 1.0);
-         vTerrainWorldPos = twp.xyz;
-         vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         uniform sampler2D uOuterSat;
-         uniform sampler2D uGrass;
-         uniform sampler2D uPave;
-         uniform sampler2D uEarth;
-         uniform sampler2D uRock;
-         uniform vec4 uSatBounds;
-         varying vec3 vTerrainWorldPos;
-         varying vec3 vTerrainWorldNormal;
-         float thash(vec2 p) {
-           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-         }
-         float tnoise(vec2 p) {
-           vec2 i = floor(p); vec2 f = fract(p);
-           f = f * f * (3.0 - 2.0 * f);
-           return mix(mix(thash(i), thash(i + vec2(1,0)), f.x),
-                      mix(thash(i + vec2(0,1)), thash(i + vec2(1,1)), f.x), f.y);
-         }`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-         vec2 wpXZ = vTerrainWorldPos.xz;
-         float n1 = tnoise(wpXZ * 0.015);
-         float n2 = tnoise(wpXZ * 0.065);
-         float n3 = tnoise(wpXZ * 0.24);
-         float macro = n1 * 0.48 + n2 * 0.34 + n3 * 0.18;
-
-         float elev = vTerrainWorldPos.y;
-         float slope = clamp(1.0 - vTerrainWorldNormal.y, 0.0, 1.0);
-         float canopy = tnoise(wpXZ * 0.16 + vec2(n2 * 1.8, n1 * 1.5));
-
-         vec3 gTex = texture2D(uGrass, wpXZ * 0.085).rgb;
-         vec3 pTex = texture2D(uPave, wpXZ * 0.06).rgb;
-         vec3 eTex = texture2D(uEarth, wpXZ * 0.08).rgb;
-         vec3 rTex = texture2D(uRock, wpXZ * 0.07).rgb;
-
-         // Richer subtropical Wuling Mountain forest depth (darker canopy troughs vs sunlit ridges)
-         vec3 vegCol = mix(gTex * vec3(0.30, 0.36, 0.24), gTex * vec3(0.76, 0.80, 0.62), macro * 0.62 + canopy * 0.38);
-         vegCol *= mix(0.84, 1.12, smoothstep(0.3, 0.8, canopy));
-         vegCol = mix(vegCol, vegCol * vec3(1.10, 1.02, 0.86), smoothstep(85.0, 290.0, elev) * 0.42);
-
-         // Warped organic karst limestone cliff rock with deeper crevice contrast
-         float warp = (n1 - 0.5) * 42.0 + (n2 - 0.5) * 16.0;
-         float verticalCrack = tnoise(vec2(wpXZ.x * 0.05 + wpXZ.y * 0.05, elev * 0.018));
-         float rockVar = clamp(0.5 + 0.5 * sin((elev + warp) * 0.105 + n2 * 3.1) * 0.42 + verticalCrack * 0.48, 0.0, 1.0);
-         vec3 rockCol = rTex * mix(0.52, 1.12, rockVar);
-         float cliffVeg = smoothstep(0.45, 0.76, n2 * 0.6 + canopy * 0.4) * (1.0 - smoothstep(0.30, 0.58, slope));
-         rockCol = mix(rockCol, vegCol * 0.82, cliffVeg * 0.58);
-         float rockMask = smoothstep(0.14, 0.33, slope);
-         vec3 procCol = mix(vegCol, rockCol, rockMask);
-
-         // East urban district uses tiled weathered concrete/earth instead of raw blurry satellite pixels!
-         float eastUrban = smoothstep(230.0, 340.0, wpXZ.x) * (1.0 - smoothstep(0.10, 0.25, slope));
-         vec3 urbanCol = mix(pTex * 0.58, mix(eTex * 0.78, vegCol * 1.12, 0.38), smoothstep(0.40, 0.78, n2));
-         procCol = mix(procCol, urbanCol, eastUrban * 0.64);
-
-         // Use outerSat ONLY as a single soft semantic vegetation/luminance guide (never raw satellite roofs!)
-         vec2 suv = vec2(
-           (wpXZ.x - uSatBounds.x) / (uSatBounds.z - uSatBounds.x),
-           1.0 - (wpXZ.y - uSatBounds.y) / (uSatBounds.w - uSatBounds.y)
-         );
-         float ex = min(suv.x, 1.0 - suv.x);
-         float ey = min(suv.y, 1.0 - suv.y);
-         float satFade = smoothstep(0.0, 0.14, min(ex, ey));
-         if (satFade > 0.001) {
-           vec3 satAvg = texture2D(uOuterSat, clamp(suv, 0.01, 0.99)).rgb;
-           float satGreen = clamp((satAvg.g - 0.5 * (satAvg.r + satAvg.b)) * 4.5 + 0.38, 0.0, 1.0);
-           float satLum = dot(satAvg, vec3(0.299, 0.587, 0.114));
-           vec3 guided = mix(mix(eTex * 0.74, pTex * 0.66, smoothstep(0.22, 0.45, satLum)), vegCol * 1.14, satGreen);
-           guided = mix(guided, rockCol, rockMask);
-           procCol = mix(procCol, guided, satFade * 0.68);
-         }
-
-         // Canyon floor river hint (Qianjiang River far SW/W trench y < -82m)
-         float riverMask = (1.0 - smoothstep(-94.0, -76.0, elev)) * (1.0 - smoothstep(0.08, 0.22, slope));
-         procCol = mix(procCol, vec3(0.05, 0.14, 0.16), riverMask * 0.78);
-         diffuseColor.rgb = procCol;`
-      );
-  };
-
-  const outerMesh = new THREE.Mesh(outerGeo, outerMat);
-  outerMesh.receiveShadow = true;
-  outerMesh.castShadow = false;
-  scene.add(outerMesh);
-
-  // --- 2. High-Resolution 3D Campus Ground (Pure Multi-Layer PBR Splatting — ZERO raw satellite smear!) ---
+  // --- High-Resolution 3D Campus Ground (Clipped cleanly to perimeter wall + architectural base skirt) ---
   const campusGeo = buildGridGeometry(
     cm.nx,
     cm.nz,
@@ -381,6 +372,8 @@ export async function buildTerrains(
 
   campusMat.onBeforeCompile = (shader) => {
     shader.uniforms.uCampusSat = { value: campusSat };
+    shader.uniforms.uCampusMask = { value: campusMaskTex };
+    shader.uniforms.uMaskBounds = { value: new THREE.Vector4(cm.xMin, cm.zMin, cm.xMax, cm.zMax) };
     shader.uniforms.uGrass = { value: tGrass };
     shader.uniforms.uPave = { value: tPave };
     shader.uniforms.uEarth = { value: tEarth };
@@ -404,6 +397,8 @@ export async function buildTerrains(
         '#include <common>',
         `#include <common>
          uniform sampler2D uCampusSat;
+         uniform sampler2D uCampusMask;
+         uniform vec4 uMaskBounds;
          uniform sampler2D uGrass;
          uniform sampler2D uPave;
          uniform sampler2D uEarth;
@@ -418,6 +413,10 @@ export async function buildTerrains(
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+         vec2 mUv = (vCampusXZ - uMaskBounds.xy) / (uMaskBounds.zw - uMaskBounds.xy);
+         if (mUv.x < 0.0 || mUv.x > 1.0 || mUv.y < 0.0 || mUv.y > 1.0) discard;
+         if (texture2D(uCampusMask, mUv).r < 0.492) discard;
+
          // Soft 5-tap blur of satellite ONLY for semantic zone weights (grass vs paved courtyard vs bare soil)
          vec2 o1 = vec2(0.012, 0.0);
          vec2 o2 = vec2(0.0, 0.008);
@@ -436,47 +435,66 @@ export async function buildTerrains(
          // Crisp world-space PBR surface layers (rotated anti-tile blend on grass)
          mat2 gRot = mat2(0.8, -0.6, 0.6, 0.8);
          vec3 grassCol = mix(
-           texture2D(uGrass, vCampusXZ * 0.16).rgb,
-           texture2D(uGrass, gRot * vCampusXZ * 0.068 + vec2(0.37, 0.19)).rgb,
-           smoothstep(0.28, 0.72, nMacro) * 0.48
+           texture2D(uGrass, vCampusXZ * 0.18).rgb,
+           texture2D(uGrass, gRot * vCampusXZ * 0.072 + vec2(0.37, 0.19)).rgb,
+           smoothstep(0.28, 0.72, nMacro) * 0.46
          );
-         vec3 paveCol  = texture2D(uPave,  vCampusXZ * 0.125).rgb * 0.88;
-         vec3 earthCol = texture2D(uEarth, vCampusXZ * 0.17).rgb * 0.84;
-         vec3 rockCol  = texture2D(uRock,  vCampusXZ * 0.14).rgb * 0.82;
+         vec3 paveCol  = texture2D(uPave,  vCampusXZ * 0.125).rgb * 0.92;
+         vec3 earthCol = texture2D(uEarth, vCampusXZ * 0.17).rgb * 0.86;
+         vec3 rockCol  = texture2D(uRock,  vCampusXZ * 0.14).rgb * 0.88;
 
-         // Deeper natural botanical hue variation across campus lawns
-         grassCol *= mix(vec3(0.68, 0.76, 0.62), vec3(1.04, 0.98, 0.82), nMacro * 0.65 + nMid * 0.35);
+         // Lush natural university lawn variation (brighter sunlit clover vs cooler shaded turf)
+         grassCol *= mix(vec3(0.82, 0.90, 0.74), vec3(1.10, 1.08, 0.88), nMacro * 0.62 + nMid * 0.38);
+         // Subtle organic mowing-like macro patches across open flat campus lawns
+         float mow = 0.96 + 0.08 * sin(vCampusXZ.x * 0.22 + vCampusXZ.y * 0.08 + nMacro * 2.0);
+         grassCol *= mow;
 
-         // Semantic blend weights from soft satellite mean (zero raw satellite pixels shown!)
-         float satGreen = (sMean.g - 0.5 * (sMean.r + sMean.b)) * 5.2;
+         // Keep campus lawns predominantly lush green; let satellite only softly hint bright concrete aprons
          float satLum   = dot(sMean, vec3(0.299, 0.587, 0.114));
-         float satWarm  = (sMean.r - sMean.b) * 3.0;
+         float satGreen = (sMean.g - 0.5 * (sMean.r + sMean.b)) * 5.2;
+         float brightPaveHint = smoothstep(0.46, 0.68, satLum) * (1.0 - smoothstep(0.02, 0.16, satGreen));
+         // Keep wooded west hillside & all gentle slopes green instead of muddy dirt
+         float vegBase = mix(0.88, 1.0, smoothstep(-0.08, 0.12, satGreen + (nMid - 0.5) * 0.10));
+         float paveW   = clamp(brightPaveHint * 0.62, 0.0, 0.62);
+         float earthPatch = smoothstep(0.76, 0.94, nMacro) * smoothstep(0.70, 0.92, nMid) * 0.16;
 
-         float vegW   = smoothstep(-0.02, 0.14, satGreen + (nMid - 0.5) * 0.08);
-         float soilW  = smoothstep(0.18, 0.42, satWarm) * (1.0 - vegW * 0.7) * smoothstep(0.08, 0.30, 1.0 - satLum);
-         float paveW  = clamp((1.0 - vegW) * (1.0 - soilW * 0.65) * smoothstep(0.14, 0.36, satLum), 0.0, 1.0);
-         float slopeW = 1.0 - smoothstep(0.76, 0.94, vSlopeY);
+         vec3 flatCol = mix(grassCol * vegBase, earthCol, earthPatch * (1.0 - paveW));
+         flatCol = mix(flatCol, paveCol, paveW);
 
-         // Keep wooded west hillside & lawn edges naturally grassy even in dark shadows
-         vegW = max(vegW, smoothstep(0.02, 0.14, nMacro) * smoothstep(0.0, -70.0, vCampusXZ.x) * 0.65);
+         // Keep gentle embankments (up to ~38-42 deg) lush green grass; show stone cliff ONLY on steep cuts!
+         float slopeW = 1.0 - smoothstep(0.62, 0.82, vSlopeY);
+         vec3 col = mix(flatCol, earthCol * 0.86, smoothstep(0.25, 0.60, slopeW) * 0.24);
+         col = mix(col, rockCol, smoothstep(0.55, 0.88, slopeW));
 
-         // Combine crisp 3D materials smoothly
-         vec3 flatCol = mix(earthCol, paveCol, paveW);
-         flatCol = mix(flatCol, grassCol, clamp(vegW, 0.0, 1.0));
-         // Grounding earth transition strip at bottom of steep retaining cut slopes
-         float bankEdge = smoothstep(0.05, 0.32, slopeW) * (1.0 - smoothstep(0.55, 0.9, slopeW));
-         vec3 col = mix(flatCol, earthCol * 0.78, bankEdge * 0.48);
-         col = mix(col, rockCol, smoothstep(0.24, 0.66, slopeW));
-
-         // Stronger micro-AO & natural weathering variation
-         float ao = 0.79 + 0.27 * nFine;
+         // Clean, soft micro-AO (no dark dirty mottling)
+         float ao = 0.90 + 0.12 * nFine;
+         float cBumpH = mix(dot(grassCol, vec3(0.299, 0.587, 0.114)) * 0.4 + nFine * 0.08,
+                            dot(rockCol, vec3(0.299, 0.587, 0.114)) * 1.4,
+                            smoothstep(0.45, 0.85, slopeW));
          diffuseColor.rgb = col * ao;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         float slopeR = 1.0 - smoothstep(0.76, 0.94, vSlopeY);
-         roughnessFactor = mix(0.95, 0.78, slopeR * 0.55);`
+         float slopeR = 1.0 - smoothstep(0.62, 0.82, vSlopeY);
+         roughnessFactor = mix(0.95, 0.78, slopeR * 0.45);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           vec3 cSurf = -vViewPosition;
+           vec3 cDx = dFdx(cSurf);
+           vec3 cDy = dFdy(cSurf);
+           vec3 cR1 = cross(cDy, normal);
+           vec3 cR2 = cross(normal, cDx);
+           float cDet = dot(cDx, cR1);
+           if (abs(cDet) > 1e-6) {
+             float cScale = 0.13 + slopeW * 0.42;
+             vec3 cGrad = sign(cDet) * (dFdx(cBumpH) * cR1 + dFdy(cBumpH) * cR2) * cScale;
+             normal = normalize(abs(cDet) * normal - cGrad);
+           }
+         }`
       );
   };
 
@@ -485,5 +503,13 @@ export async function buildTerrains(
   campusMesh.castShadow = false;
   scene.add(campusMesh);
 
-  return { outerMesh, campusMesh };
+  const skirtGroup = buildCampusCutawaySkirt(hf, CAMPUS_BOUNDARY_POLY, -10.0);
+  scene.add(skirtGroup);
+
+  return {
+    campusMesh,
+    update: () => {
+      // No outer river ripples to animate in campus-only mode
+    },
+  };
 }

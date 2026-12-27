@@ -27,6 +27,9 @@ export class PlayerController {
   private yawVel = 0;
   private pitchVel = 0;
   private lastTouchTs = 0;
+  private vertInput: -1 | 0 | 1 = 0;
+  private pinchOutAccum = 0;
+  private pinchReleaseGuardUntil = 0;
 
   private readonly keys = new Set<string>();
   private dragMode: 'none' | 'look' | 'pan' = 'none';
@@ -88,6 +91,14 @@ export class PlayerController {
   setJoystick(x: number, y: number) {
     this.joyX = Math.max(-1, Math.min(1, x));
     this.joyY = Math.max(-1, Math.min(1, y));
+  }
+
+  /** Touch/button vertical elevation input: +1 rise, -1 descend, 0 stop. */
+  setVerticalInput(dir: -1 | 0 | 1) {
+    this.vertInput = dir;
+    if (dir !== 0) {
+      this.glideActive = false;
+    }
   }
 
   private computeLookAngles(from: THREE.Vector3, target: THREE.Vector3): [number, number] {
@@ -209,11 +220,11 @@ export class PlayerController {
   zoomBy(direction: number, units = 120) {
     this.glideActive = false;
     const alt = Math.max(1.5, this.pos.y - this.hf.getHeight(this.pos.x, this.pos.z));
-    const dist = Math.max(2.0, Math.min(72, alt * 0.0045 * units));
+    const dist = Math.max(0.6, Math.min(48, alt * 0.0036 * units));
     const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
 
     if (this.mode === 'walk') {
-      // Scrolling out smoothly elevates into free-flight drone mode so zoom is never blocked!
+      // Scrolling out smoothly elevates into free-flight drone mode so zoom is never blocked
       if (direction < 0) {
         this.mode = 'drone';
         this.onModeChange?.('drone');
@@ -221,26 +232,71 @@ export class PlayerController {
           document.exitPointerLock?.();
         }
         const back = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-        this.pos.addScaledVector(back, -Math.max(6, dist));
-        this.pos.y += Math.max(3.5, dist * 0.55);
-        this.pitch = Math.max(-1.2, Math.min(0.4, this.pitch - 0.08));
+        this.pos.addScaledVector(back, -Math.max(3.2, dist));
+        this.pos.y += Math.max(1.8, dist * 0.36);
+        this.pitch = Math.max(-1.2, Math.min(0.4, this.pitch - 0.05));
       } else {
         const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-        const nx = this.pos.x + fwd.x * Math.min(8, dist);
-        const nz = this.pos.z + fwd.z * Math.min(8, dist);
+        const nx = this.pos.x + fwd.x * Math.min(5.5, dist);
+        const nz = this.pos.z + fwd.z * Math.min(5.5, dist);
         const [rx, rz] = this.collision.resolve(nx, nz, 0.65);
         this.pos.x = rx;
         this.pos.z = rz;
         this.pos.y = Math.max(this.hf.getHeight(rx, rz) + 1.68, this.pos.y);
       }
     } else {
-      if (direction < 0 && this.pitch > -0.18) {
-        const back = new THREE.Vector3(Math.sin(this.yaw), 0.35, Math.cos(this.yaw)).normalize();
-        this.pos.addScaledVector(back, dist);
-        this.pitch = Math.max(-0.55, this.pitch - 0.03);
+      // Calm zoom straight along view ray without jarring forced pitch tilt
+      this.pos.addScaledVector(dir, direction * dist);
+    }
+
+    this.pos.x = Math.max(-760, Math.min(760, this.pos.x));
+    this.pos.z = Math.max(-760, Math.min(760, this.pos.z));
+    const minY = this.hf.getHeight(this.pos.x, this.pos.z) + (this.mode === 'walk' ? 1.68 : 1.5);
+    this.pos.y = Math.max(minY, Math.min(620, this.pos.y));
+    this.applyCamera();
+  }
+
+  /** Continuous, strictly proportional 2-finger pinch zoom (calm even for tiny finger movements). */
+  private zoomByPinch(dDist: number) {
+    if (Math.abs(dDist) < 1.6) return;
+    this.glideActive = false;
+    const alt = Math.max(1.5, this.pos.y - this.hf.getHeight(this.pos.x, this.pos.z));
+
+    if (this.mode === 'walk') {
+      if (dDist > 0) {
+        // Spreading fingers walks gently forward
+        this.pinchOutAccum = 0;
+        const step = Math.min(1.6, dDist * 0.032);
+        const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        const [rx, rz] = this.collision.resolve(this.pos.x + fwd.x * step, this.pos.z + fwd.z * step, 0.65);
+        this.pos.x = rx;
+        this.pos.z = rz;
+        this.pos.y = this.getSurfaceY(rx, rz) + 1.68;
       } else {
-        this.pos.addScaledVector(dir, direction * dist);
+        // Pinching inward steps calmly back; only enters drone after a deliberate sustained pinch (>38px)
+        this.pinchOutAccum += -dDist;
+        if (this.pinchOutAccum > 38) {
+          this.pinchOutAccum = 0;
+          this.mode = 'drone';
+          this.onModeChange?.('drone');
+          const back = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+          this.pos.addScaledVector(back, -1.8);
+          this.pos.y += 1.1;
+        } else {
+          const step = Math.min(1.2, -dDist * 0.028);
+          const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+          const [rx, rz] = this.collision.resolve(this.pos.x - fwd.x * step, this.pos.z - fwd.z * step, 0.65);
+          this.pos.x = rx;
+          this.pos.z = rz;
+          this.pos.y = this.getSurfaceY(rx, rz) + 1.68;
+        }
       }
+    } else {
+      // Drone mode: strictly proportional zoom with NO minimum jump floor!
+      const factor = Math.max(0.026, Math.min(0.28, alt * 0.0040));
+      const delta = Math.max(-7.5, Math.min(7.5, dDist * factor));
+      const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
+      this.pos.addScaledVector(dir, delta);
     }
 
     this.pos.x = Math.max(-760, Math.min(760, this.pos.x));
@@ -251,13 +307,13 @@ export class PlayerController {
   }
 
   /** Pan camera horizontally relative to view yaw (supports walk & drone without jarring jumps). */
-  private panByPixels(dx: number, dy: number, keepWalkMode = false) {
+  private panByPixels(dx: number, dy: number, keepWalkMode = false, scaleMul = 1.0) {
     this.glideActive = false;
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
 
     if (this.mode === 'walk' && keepWalkMode) {
-      const scale = 0.068;
+      const scale = 0.044 * scaleMul;
       const nx = Math.max(-760, Math.min(760, this.pos.x - right.x * dx * scale + fwd.x * dy * scale));
       const nz = Math.max(-760, Math.min(760, this.pos.z - right.z * dx * scale + fwd.z * dy * scale));
       const [rx, rz] = this.collision.resolve(nx, nz, 0.65);
@@ -274,8 +330,8 @@ export class PlayerController {
       this.mode = 'drone';
       this.onModeChange?.('drone');
     }
-    const alt = Math.max(4, this.pos.y - this.hf.getHeight(this.pos.x, this.pos.z));
-    const scale = Math.max(0.035, Math.min(0.65, alt * 0.0022));
+    const alt = Math.max(3, this.pos.y - this.hf.getHeight(this.pos.x, this.pos.z));
+    const scale = Math.max(0.018, Math.min(0.45, alt * 0.0018)) * scaleMul;
     this.pos.addScaledVector(right, -dx * scale);
     this.pos.addScaledVector(fwd, dy * scale);
     this.pos.x = Math.max(-760, Math.min(760, this.pos.x));
@@ -286,6 +342,18 @@ export class PlayerController {
   }
 
   private bindEvents() {
+    type ActivePtr = { x: number; y: number; type: string; button: number };
+    const activePointers = new Map<number, ActivePtr>();
+    let touchId: number | null = null;
+
+    const resetPointers = () => {
+      activePointers.clear();
+      touchId = null;
+      this.dragMode = 'none';
+      this.yawVel = 0;
+      this.pitchVel = 0;
+    };
+
     window.addEventListener('keydown', (e) => {
       const code = e.code;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
@@ -307,136 +375,201 @@ export class PlayerController {
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      resetPointers();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.keys.clear();
+        resetPointers();
+      }
+    });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // Left drag rotates look; Right / Middle / Shift+Left drag pans freely across campus!
-    this.canvas.addEventListener('mousedown', (e) => {
+    // Block native scroll/bounce/pull-to-refresh on touch browsers
+    const blockTouchScroll = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    this.canvas.addEventListener('touchstart', blockTouchScroll, { passive: false });
+    this.canvas.addEventListener('touchmove', blockTouchScroll, { passive: false });
+
+    const getTouchList = () => {
+      const list: { id: number; p: ActivePtr }[] = [];
+      activePointers.forEach((p, id) => {
+        if (p.type === 'touch') list.push({ id, p });
+      });
+      return list;
+    };
+
+    // Unified PointerEvent drag handling: works reliably across desktop mouse, trackpad,
+    // stylus, mobile touch (simultaneous with virtual joystick), 2-finger pinch-zoom, and iframe previews.
+    this.canvas.addEventListener('pointerdown', (e) => {
       this.canvas.focus({ preventScroll: true });
-      this.dragMode = (e.button === 1 || e.button === 2 || e.shiftKey) ? 'pan' : 'look';
-      this.lastX = e.clientX;
-      this.lastY = e.clientY;
+      try {
+        this.canvas.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore capture errors in restricted preview hosts
+      }
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType, button: e.button });
+
+      if (e.pointerType === 'touch') {
+        e.preventDefault();
+        this.yawVel = 0;
+        this.pitchVel = 0;
+        this.lastTouchTs = performance.now();
+        const touches = getTouchList();
+        if (touches.length === 1) {
+          touchId = e.pointerId;
+          this.lastX = e.clientX;
+          this.lastY = e.clientY;
+        } else if (touches.length === 2) {
+          touchId = null;
+          this.pinchOutAccum = 0;
+          const a = touches[0].p;
+          const b = touches[1].p;
+          this.lastPinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+          this.lastPinchMidX = (a.x + b.x) * 0.5;
+          this.lastPinchMidY = (a.y + b.y) * 0.5;
+        }
+      } else {
+        e.preventDefault();
+        this.dragMode = (e.button === 1 || e.button === 2 || e.shiftKey) ? 'pan' : 'look';
+        this.lastX = e.clientX;
+        this.lastY = e.clientY;
+      }
     });
-    window.addEventListener('mouseup', () => {
-      this.dragMode = 'none';
-    });
-    window.addEventListener('mousemove', (e) => {
-      let dx = 0;
-      let dy = 0;
-      if (document.pointerLockElement === this.canvas) {
-        dx = e.movementX;
-        dy = e.movementY;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (document.pointerLockElement === this.canvas && e.pointerType === 'mouse') {
         this.glideActive = false;
         const sens = 0.0028;
-        this.yaw -= dx * sens;
-        this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - dy * sens));
+        this.yaw -= e.movementX * sens;
+        this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - e.movementY * sens));
+        this.applyCamera();
         return;
       }
-      if (this.dragMode === 'none') return;
-      dx = e.clientX - this.lastX;
-      dy = e.clientY - this.lastY;
-      this.lastX = e.clientX;
-      this.lastY = e.clientY;
-      if (this.dragMode === 'pan') {
-        this.panByPixels(dx, dy);
-      } else {
-        this.glideActive = false;
-        const sens = 0.0032;
-        this.yaw -= dx * sens;
-        this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - dy * sens));
-      }
-    });
 
-    // Touch: 1 finger follows touchDragMode ('look' default for effortless 360° rotation w/ flick inertia;
-    // 'pan' moves across campus); 2 fingers on canvas pinch to zoom & pan!
-    // Using e.targetTouches lets users hold the joystick with one thumb while rotating 360° with the other!
-    let touchId: number | null = null;
-    this.canvas.addEventListener('touchstart', (e) => {
-      this.canvas.focus({ preventScroll: true });
-      this.yawVel = 0;
-      this.pitchVel = 0;
-      this.lastTouchTs = performance.now();
-      if (e.targetTouches.length === 1) {
+      const ptr = activePointers.get(e.pointerId);
+      if (!ptr) return;
+
+      const rawDx = e.clientX - ptr.x;
+      const rawDy = e.clientY - ptr.y;
+      ptr.x = e.clientX;
+      ptr.y = e.clientY;
+      const dx = Math.max(-85, Math.min(85, rawDx));
+      const dy = Math.max(-85, Math.min(85, rawDy));
+
+      if (ptr.type === 'touch') {
         e.preventDefault();
-        const t = e.targetTouches[0];
-        touchId = t.identifier;
-        this.lastX = t.clientX;
-        this.lastY = t.clientY;
-      } else if (e.targetTouches.length === 2) {
-        e.preventDefault();
-        touchId = null;
-        const a = e.targetTouches[0];
-        const b = e.targetTouches[1];
-        this.lastPinchDist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
-        this.lastPinchMidX = (a.clientX + b.clientX) * 0.5;
-        this.lastPinchMidY = (a.clientY + b.clientY) * 0.5;
-      }
-    }, { passive: false });
-    this.canvas.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      if (e.targetTouches.length === 2) {
-        const a = e.targetTouches[0];
-        const b = e.targetTouches[1];
-        const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
-        const midX = (a.clientX + b.clientX) * 0.5;
-        const midY = (a.clientY + b.clientY) * 0.5;
-        const dDist = dist - this.lastPinchDist;
-        if (Math.abs(dDist) > 0.5) {
-          this.zoomBy(dDist > 0 ? 1 : -1, Math.abs(dDist) * 2.2);
+        const touches = getTouchList();
+        if (touches.length === 2) {
+          const a = touches[0].p;
+          const b = touches[1].p;
+          const dist = Math.hypot(b.x - a.x, b.y - a.y);
+          const midX = (a.x + b.x) * 0.5;
+          const midY = (a.y + b.y) * 0.5;
+          if (this.lastPinchDist > 0) {
+            const dDist = dist - this.lastPinchDist;
+            this.zoomByPinch(dDist);
+            const mdx = midX - this.lastPinchMidX;
+            const mdy = midY - this.lastPinchMidY;
+            if (Math.hypot(mdx, mdy) > 1.8) {
+              this.panByPixels(mdx, mdy, this.mode === 'walk', 0.65);
+            }
+          }
+          this.lastPinchDist = dist;
+          this.lastPinchMidX = midX;
+          this.lastPinchMidY = midY;
+          return;
         }
-        this.panByPixels(midX - this.lastPinchMidX, midY - this.lastPinchMidY, false);
-        this.lastPinchDist = dist;
-        this.lastPinchMidX = midX;
-        this.lastPinchMidY = midY;
-        return;
-      }
-      const now = performance.now();
-      const dtSec = Math.max(0.012, (now - this.lastTouchTs) / 1000);
-      this.lastTouchTs = now;
-      const sensX = Math.min(0.0052, Math.max(0.0038, (Math.PI * 1.15) / Math.max(760, window.innerWidth * 1.9)));
-      const sensY = sensX * 0.70;
+        if (touches.length === 1 && e.pointerId === touchId) {
+          const now = performance.now();
+          if (now < this.pinchReleaseGuardUntil) {
+            this.lastTouchTs = now;
+            return;
+          }
+          const dtSec = Math.max(0.016, Math.min(0.08, (now - this.lastTouchTs) / 1000));
+          this.lastTouchTs = now;
+          const sensX = Math.min(0.0038, Math.max(0.0028, (Math.PI * 0.92) / Math.max(680, window.innerWidth * 2.1)));
+          const sensY = sensX * 0.58;
 
-      for (let i = 0; i < e.targetTouches.length; i++) {
-        const t = e.targetTouches[i];
-        if (t.identifier === touchId) {
-          const dx = t.clientX - this.lastX;
-          const dy = t.clientY - this.lastY;
-          this.lastX = t.clientX;
-          this.lastY = t.clientY;
           if (this.touchDragMode === 'pan') {
-            this.panByPixels(dx, dy, true);
+            this.panByPixels(dx, dy, true, 1.0);
           } else {
             this.glideActive = false;
             const dYaw = -dx * sensX;
-            const dPitch = -dy * sensY;
+            // Dampen accidental pitch drift while swiping horizontally
+            const horizDominant = Math.abs(dx) > Math.abs(dy) * 2.4;
+            const dPitch = -dy * sensY * (horizDominant ? 0.35 : 1.0);
             this.yaw += dYaw; // unrestricted full 360° continuous rotation
-            this.pitch = Math.max(-1.48, Math.min(1.48, this.pitch + dPitch));
-            const instYawVel = Math.max(-3.2, Math.min(3.2, dYaw / dtSec));
-            const instPitchVel = Math.max(-2.0, Math.min(2.0, dPitch / dtSec));
-            this.yawVel = this.yawVel * 0.65 + instYawVel * 0.35;
-            this.pitchVel = this.pitchVel * 0.65 + instPitchVel * 0.35;
+            this.pitch = Math.max(-1.44, Math.min(1.44, this.pitch + dPitch));
+            const instYawVel = Math.max(-2.1, Math.min(2.1, dYaw / dtSec));
+            const instPitchVel = Math.max(-1.15, Math.min(1.15, dPitch / dtSec));
+            this.yawVel = this.yawVel * 0.72 + instYawVel * 0.28;
+            this.pitchVel = this.pitchVel * 0.72 + instPitchVel * 0.28;
             this.applyCamera();
           }
         }
-      }
-    }, { passive: false });
-    const onTouchEnd = (e: TouchEvent) => {
-      if (e.targetTouches.length === 1) {
-        touchId = e.targetTouches[0].identifier;
-        this.lastX = e.targetTouches[0].clientX;
-        this.lastY = e.targetTouches[0].clientY;
       } else {
-        touchId = null;
-        // Stop stale momentum if finger lingered stationary before lift
-        if (performance.now() - this.lastTouchTs > 90) {
-          this.yawVel = 0;
-          this.pitchVel = 0;
+        if (this.dragMode === 'none') return;
+        this.lastX = e.clientX;
+        this.lastY = e.clientY;
+        if (this.dragMode === 'pan') {
+          this.panByPixels(dx, dy);
+        } else {
+          this.glideActive = false;
+          const sens = 0.0032;
+          this.yaw -= dx * sens;
+          this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - dy * sens));
+          this.applyCamera();
         }
       }
     };
-    this.canvas.addEventListener('touchend', onTouchEnd);
-    this.canvas.addEventListener('touchcancel', onTouchEnd);
+
+    const onPointerUp = (e: PointerEvent) => {
+      const removed = activePointers.get(e.pointerId);
+      activePointers.delete(e.pointerId);
+      try {
+        if (this.canvas.hasPointerCapture?.(e.pointerId)) {
+          this.canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+      if (!removed) return;
+      if (removed.type === 'touch') {
+        const touches = getTouchList();
+        if (touches.length === 1) {
+          // Guard against snap-rotation when lifting one finger at the end of a pinch
+          touchId = touches[0].id;
+          this.lastX = touches[0].p.x;
+          this.lastY = touches[0].p.y;
+          this.lastPinchDist = 0;
+          this.pinchOutAccum = 0;
+          this.yawVel = 0;
+          this.pitchVel = 0;
+          this.pinchReleaseGuardUntil = performance.now() + 140;
+        } else if (touches.length === 0) {
+          touchId = null;
+          this.lastPinchDist = 0;
+          this.pinchOutAccum = 0;
+          if (performance.now() - this.lastTouchTs > 130) {
+            this.yawVel = 0;
+            this.pitchVel = 0;
+          }
+        }
+      } else {
+        let hasMouse = false;
+        activePointers.forEach((p) => { if (p.type !== 'touch') hasMouse = true; });
+        if (!hasMouse) this.dragMode = 'none';
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
 
     // Universal scroll wheel zoom (works in BOTH walk and drone modes!)
     this.canvas.addEventListener('wheel', (e) => {
@@ -446,10 +579,15 @@ export class PlayerController {
       this.zoomBy(e.deltaY < 0 ? 1 : -1, units);
     }, { passive: false });
 
-    // Double-click canvas enters PointerLock in walk mode
+    // Double-click canvas enters PointerLock in walk mode (guarded for sandboxed preview iframes)
     this.canvas.addEventListener('dblclick', () => {
       if (this.mode === 'walk' && document.pointerLockElement !== this.canvas) {
-        this.canvas.requestPointerLock?.();
+        try {
+          const maybePromise = this.canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+          maybePromise?.catch?.(() => {});
+        } catch {
+          // PointerLock unsupported/denied inside embedded preview
+        }
       }
     });
   }
@@ -476,15 +614,15 @@ export class PlayerController {
       return this.pos;
     }
 
-    // Apply gentle flick inertia so camera settles smoothly after a swipe
-    if (Math.abs(this.yawVel) > 0.015 || Math.abs(this.pitchVel) > 0.015) {
+    // Smooth flick inertia so swipes coast and settle naturally
+    if (Math.abs(this.yawVel) > 0.012 || Math.abs(this.pitchVel) > 0.012) {
       this.yaw += this.yawVel * dt;
-      this.pitch = Math.max(-1.48, Math.min(1.48, this.pitch + this.pitchVel * dt));
-      const damp = Math.exp(-7.5 * dt);
+      this.pitch = Math.max(-1.44, Math.min(1.44, this.pitch + this.pitchVel * dt));
+      const damp = Math.exp(-5.5 * dt);
       this.yawVel *= damp;
       this.pitchVel *= damp;
-      if (Math.abs(this.yawVel) <= 0.015) this.yawVel = 0;
-      if (Math.abs(this.pitchVel) <= 0.015) this.pitchVel = 0;
+      if (Math.abs(this.yawVel) <= 0.012) this.yawVel = 0;
+      if (Math.abs(this.pitchVel) <= 0.012) this.pitchVel = 0;
     }
 
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -507,6 +645,13 @@ export class PlayerController {
     const moveLen = move.length();
     if (moveLen > 0 && (this.keys.has('KeyW') || this.keys.has('KeyS') || this.keys.has('KeyA') || this.keys.has('KeyD') || joyMag > 0.08)) {
       this.glideActive = false;
+    }
+
+    // Pressing ▲ from walk mode smoothly lifts into drone mode so users can always adjust altitude freely
+    if (this.mode === 'walk' && this.vertInput > 0) {
+      this.mode = 'drone';
+      this.pos.y += 0.35;
+      this.onModeChange?.('drone');
     }
 
     if (this.mode === 'walk') {
@@ -549,6 +694,12 @@ export class PlayerController {
       }
       if (this.keys.has('KeyE') || this.keys.has('Space')) this.pos.y += speed * 0.65 * dt;
       if (this.keys.has('KeyQ')) this.pos.y -= speed * 0.65 * dt;
+      if (this.vertInput !== 0) {
+        // Altitude-adaptive vertical speed: slow & precise near ground, brisk overhead
+        const alt = Math.max(1.5, this.pos.y - this.hf.getHeight(this.pos.x, this.pos.z));
+        const vSpeed = Math.max(6.5, Math.min(34, 4.5 + alt * 0.42));
+        this.pos.y += this.vertInput * vSpeed * dt;
+      }
 
       const minY = this.hf.getHeight(this.pos.x, this.pos.z) + 1.5;
       this.pos.y = Math.max(minY, Math.min(620, this.pos.y));

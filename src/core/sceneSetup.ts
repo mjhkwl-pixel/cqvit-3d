@@ -5,27 +5,14 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
-export interface SceneRig {
-  renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  sunLight: THREE.DirectionalLight;
-  hemiLight: THREE.HemisphereLight;
-  fillLight: THREE.DirectionalLight;
-  fog: THREE.FogExp2;
-  maxAniso: number;
-  updateShadowFollow: (focus: THREE.Vector3, mode: 'walk' | 'drone') => void;
-  recordFrameMs: (ms: number) => void;
-  render: () => void;
-  setBloomStrength: (s: number) => void;
-}
-
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uContrast: { value: 1.04 },
-    uSaturation: { value: 1.11 },
-    uVignette: { value: 0.11 },
+    uContrast: { value: 1.07 },
+    uSaturation: { value: 1.06 },
+    uVignette: { value: 0.08 },
+    uLift: { value: new THREE.Vector3(0.0, 0.0, 0.0) },
+    uGain: { value: new THREE.Vector3(1.0, 1.0, 1.0) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -39,31 +26,51 @@ const GradeShader = {
     uniform float uContrast;
     uniform float uSaturation;
     uniform float uVignette;
+    uniform vec3 uLift;
+    uniform vec3 uGain;
     varying vec2 vUv;
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 col = tex.rgb;
+      vec3 col = max(tex.rgb, vec3(0.0));
 
-      // Subtle architectural warm-highlight / cool-shadow split tone
-      float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col += mix(vec3(-0.012, -0.004, 0.014), vec3(0.014, 0.006, -0.008), smoothstep(0.18, 0.85, luma));
+      // Gentle per-time-of-day shadow lift & highlight tint (avoids smearing concrete blue!)
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col += uLift * (1.0 - smoothstep(0.0, 0.42, luma));
+      col *= mix(vec3(1.0), uGain, smoothstep(0.35, 0.95, luma));
 
-      // Mild S-curve contrast around mid-grey without clipping whites
-      col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);
+      // Smooth S-curve contrast in sRGB keeping shadow blacks crisp & whites unclipped
+      vec3 centered = col - 0.5;
+      col = clamp(col + centered * (uContrast - 1.0) * (1.0 - abs(centered) * 1.4), 0.0, 1.0);
 
-      // Gentle saturation boost for foliage, terracotta track & sky blue
-      float g = dot(col, vec3(0.299, 0.587, 0.114));
+      // Restrained natural saturation
+      float g = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = clamp(mix(vec3(g), col, uSaturation), 0.0, 1.0);
 
-      // Subtle optical corner vignette
+      // Delicate optical edge vignette
       vec2 p = vUv - 0.5;
-      float vig = 1.0 - dot(p, p) * uVignette * 2.2;
-      col *= clamp(vig, 0.82, 1.0);
+      float vig = 1.0 - dot(p, p) * uVignette * 2.0;
+      col *= clamp(vig, 0.88, 1.0);
 
       gl_FragColor = vec4(col, tex.a);
     }
   `,
 };
+
+export interface SceneRig {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  sunLight: THREE.DirectionalLight;
+  hemiLight: THREE.HemisphereLight;
+  fillLight: THREE.DirectionalLight;
+  fog: THREE.FogExp2;
+  maxAniso: number;
+  updateShadowFollow: (focus: THREE.Vector3, mode: 'walk' | 'drone', altAboveGround?: number) => void;
+  recordFrameMs: (ms: number) => void;
+  render: () => void;
+  setBloomStrength: (s: number) => void;
+  setGrade: (opts: { contrast?: number; saturation?: number; lift?: [number, number, number]; gain?: [number, number, number] }) => void;
+}
 
 export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
   const renderer = new THREE.WebGLRenderer({
@@ -73,17 +80,18 @@ export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // PCFShadowMap honors shadow.radius for crisp yet natural soft penumbras (unlike PCFSoftShadowMap)
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  const fog = new THREE.FogExp2(0xcfe0ee, 0.00048);
+  const fog = new THREE.FogExp2(0xd8e4ef, 0.00046);
   scene.fog = fog;
 
   const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.25, 4200);
 
-  // Lightweight HDR post-processing pipeline: half-res subtle bloom -> ACES OutputPass -> mild grade
+  // Lightweight HDR post-processing pipeline: half-res controlled bloom -> ACES OutputPass -> clean filmic grade
   const isTouch = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
   let currentDprCap = isTouch ? 1.75 : 2;
   const initW = Math.max(1, window.innerWidth);
@@ -92,9 +100,9 @@ export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
   composer.addPass(new RenderPass(scene, camera));
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, Math.floor(initW * 0.5)), Math.max(1, Math.floor(initH * 0.5))),
-    0.13,
-    0.32,
-    0.96
+    0.07,
+    0.38,
+    0.92
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
@@ -113,15 +121,16 @@ export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
   };
   applySize();
 
-  const sunLight = new THREE.DirectionalLight(0xffebd0, 3.85);
+  const shadowMapSize = isTouch ? 2048 : 4096;
+  const sunLight = new THREE.DirectionalLight(0xfff1dc, 3.15);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.bias = -0.00022;
-  sunLight.shadow.normalBias = 0.032;
-  sunLight.shadow.radius = 2.0;
+  sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  sunLight.shadow.bias = -0.00018;
+  sunLight.shadow.normalBias = 0.022;
+  sunLight.shadow.radius = 1.65;
   sunLight.shadow.camera.near = 10;
-  sunLight.shadow.camera.far = 900;
-  const d = 82;
+  sunLight.shadow.camera.far = 920;
+  const d = 64;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -129,11 +138,12 @@ export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const hemiLight = new THREE.HemisphereLight(0x6ba0e6, 0x453c32, 0.46);
+  // Clean natural skylight & warm earth bounce (eliminates saturated blue shade cast!)
+  const hemiLight = new THREE.HemisphereLight(0xc8dcf0, 0x867a6b, 0.50);
   scene.add(hemiLight);
 
-  // Subtle cool valley bounce so shaded architectural faces keep crisp detail without washing out shadows
-  const fillLight = new THREE.DirectionalLight(0x7ba8de, 0.22);
+  // Subtle neutral-cool atmospheric bounce from opposite horizon to keep shaded walls legible
+  const fillLight = new THREE.DirectionalLight(0xd6e0ec, 0.14);
   fillLight.position.set(-220, 120, -180);
   scene.add(fillLight);
 
@@ -143,14 +153,21 @@ export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
     applySize();
   });
 
-  const sunDir = new THREE.Vector3(0.58, 0.54, 0.60).normalize();
+  const sunDir = new THREE.Vector3(0.58, 0.62, 0.53).normalize();
+  const camFwd = new THREE.Vector3();
+  const biasedFocus = new THREE.Vector3();
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
   const fwd = new THREE.Vector3();
 
-  const updateShadowFollow = (focus: THREE.Vector3, mode: 'walk' | 'drone') => {
+  const updateShadowFollow = (focus: THREE.Vector3, mode: 'walk' | 'drone', altAboveGround?: number) => {
     sunDir.copy(sunLight.position).sub(sunLight.target.position).normalize();
-    const halfSize = mode === 'walk' ? 78 : 185;
+    const alt = altAboveGround ?? (mode === 'walk' ? 2 : 35);
+    // Size frustum dynamically by camera height so low-altitude drone shots stay razor sharp too!
+    const halfSize =
+      mode === 'walk' || alt < 14 ? 58 :
+      alt < 36 ? 84 :
+      alt < 75 ? 120 : 165;
     const cam = sunLight.shadow.camera;
     if (cam.right !== halfSize) {
       cam.left = -halfSize;
@@ -160,16 +177,23 @@ export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
       cam.updateProjectionMatrix();
     }
 
+    // Shift shadow box forward along horizontal view direction so ~80% of texels cover what you actually see
+    camera.getWorldDirection(camFwd);
+    camFwd.y = 0;
+    if (camFwd.lengthSq() > 1e-4) camFwd.normalize();
+    const forwardBias = mode === 'walk' ? halfSize * 0.44 : halfSize * 0.30;
+    biasedFocus.copy(focus).addScaledVector(camFwd, forwardBias);
+
     // Texel-snap shadow frustum in light space to eliminate shadow swimming
-    const texel = (halfSize * 2) / 2048;
+    const texel = (halfSize * 2) / shadowMapSize;
     fwd.copy(sunDir).negate();
     up.set(0, 1, 0);
     right.crossVectors(up, fwd).normalize();
     up.crossVectors(fwd, right).normalize();
 
-    const rx = Math.round(focus.dot(right) / texel) * texel;
-    const ry = Math.round(focus.dot(up) / texel) * texel;
-    const rz = focus.dot(fwd);
+    const rx = Math.round(biasedFocus.dot(right) / texel) * texel;
+    const ry = Math.round(biasedFocus.dot(up) / texel) * texel;
+    const rz = biasedFocus.dot(fwd);
 
     const snappedTarget = new THREE.Vector3()
       .addScaledVector(right, rx)
@@ -211,6 +235,12 @@ export function createSceneRig(canvas: HTMLCanvasElement): SceneRig {
     render: () => composer.render(),
     setBloomStrength: (s: number) => {
       bloomPass.strength = s;
+    },
+    setGrade: ({ contrast, saturation, lift, gain }) => {
+      if (contrast !== undefined) gradePass.uniforms.uContrast.value = contrast;
+      if (saturation !== undefined) gradePass.uniforms.uSaturation.value = saturation;
+      if (lift !== undefined) gradePass.uniforms.uLift.value.set(lift[0], lift[1], lift[2]);
+      if (gain !== undefined) gradePass.uniforms.uGain.value.set(gain[0], gain[1], gain[2]);
     },
   };
 }

@@ -11,6 +11,7 @@ export interface HudCallbacks {
   onToggleAudio: () => boolean;
   onLandmark: (idx: number) => void;
   onZoom: (dir: 1 | -1) => void;
+  onVertical: (dir: -1 | 0 | 1) => void;
   onJumpPoint: (wx: number, wz: number) => void;
 }
 
@@ -71,6 +72,38 @@ export class MinimalHud {
 
     document.getElementById('btn-zoom-in')?.addEventListener('click', () => cbs.onZoom(1));
     document.getElementById('btn-zoom-out')?.addEventListener('click', () => cbs.onZoom(-1));
+
+    // Press-and-hold altitude controls (works seamlessly on mobile touch & desktop mouse)
+    const bindElevBtn = (id: string, dir: -1 | 1) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      let activePtr: number | null = null;
+      const stop = () => {
+        if (activePtr === null) return;
+        activePtr = null;
+        btn.classList.remove('active');
+        cbs.onVertical(0);
+      };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        activePtr = e.pointerId;
+        btn.classList.add('active');
+        try {
+          btn.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore capture errors in restricted hosts or synthetic pointer events
+        }
+        cbs.onVertical(dir);
+      });
+      btn.addEventListener('pointerup', (e) => {
+        if (e.pointerId === activePtr) stop();
+      });
+      btn.addEventListener('pointercancel', stop);
+      btn.addEventListener('lostpointercapture', stop);
+    };
+    bindElevBtn('btn-elev-up', 1);
+    bindElevBtn('btn-elev-down', -1);
 
     // Bind translucent left-thumb virtual joystick for seamless 1-finger phone movement
     const joyEl = document.getElementById('touch-joystick');

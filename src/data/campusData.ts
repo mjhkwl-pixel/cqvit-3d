@@ -293,52 +293,14 @@ export const CAMPUS_BUILDINGS: BuildingDef[] = [
   { id: 'B20ct', label: '民族技艺传承中心', x: -86, z: 286, w: 18, d: 18, rotDeg: 30, height: 19, floors: 4, archetype: 'swTurret', collide: true },
   { id: 'B20br', label: '连廊端翼', x: -14, z: 256, w: 14, d: 34, rotDeg: 0, height: 18, floors: 4, archetype: 'swCluster', collide: true },
 
-  // --- SW Adjacent Black-Solar Complex (沸城时代 / 菜鸟驿站旁, outside OSM notch) ---
-  { id: 'B21a', label: '沸城时代(西)', x: -118, z: 79, w: 26, d: 56, rotDeg: 36, height: 18, floors: 5, archetype: 'solarOffCampus', collide: true },
-  { id: 'B21b', label: '沸城时代(南)', x: -110, z: 127, w: 30, d: 58, rotDeg: 36, height: 18, floors: 5, archetype: 'solarOffCampus', collide: true, extra: { bluePenthouses: true } },
-
   // --- Utility & Clinic Sheds (医务室 + 北侧附房) ---
   { id: 'U01a', x: 113, z: -333, w: 26, d: 9, rotDeg: 10, height: 4.5, floors: 1, archetype: 'utilityShed', collide: true },
   { id: 'U01b', x: 133, z: -319, w: 36, d: 12, rotDeg: 12, height: 5.0, floors: 1, archetype: 'utilityShed', collide: true },
   { id: 'U01c', label: '医务室', x: 199, z: -22, w: 10, d: 20, rotDeg: 12, height: 4.5, floors: 1, archetype: 'utilityShed', collide: true },
 ];
 
-/**
- * Surrounding Qianjiang urban context traced from sat_18_grid_full.png
- * & identified on uploaded map: 贵丰公馆小区 (一-四栋) + 峡谷美地 (五-十一栋).
- */
-export const CITY_BUILDINGS: BuildingDef[] = [
-  // Towers east of stadium & auditorium (学府花苑商圈方向)
-  { id: 'O01_1', x: 286, z: -158, w: 25, d: 22, rotDeg: 30, height: 68, floors: 22, archetype: 'cityTower' },
-  { id: 'O01_2', x: 260, z: -64, w: 26, d: 22, rotDeg: 30, height: 74, floors: 24, archetype: 'cityTower' },
-  { id: 'O01_3', x: 248, z: -4, w: 24, d: 22, rotDeg: 30, height: 66, floors: 21, archetype: 'cityTower' },
-  { id: 'O01_4', x: 325, z: -105, w: 22, d: 52, rotDeg: 28, height: 48, floors: 16, archetype: 'cityTower' },
-  // Podium strips along Wuling Ave west curb
-  { id: 'O01_p1', x: 225, z: 58, w: 22, d: 78, rotDeg: 16, height: 13, floors: 3, archetype: 'cityPodium' },
-  { id: 'O01_p2', x: 202, z: 166, w: 22, d: 88, rotDeg: 10, height: 13, floors: 3, archetype: 'cityPodium' },
-  // SE residential district across Wuling Ave: 贵丰公馆小区
-  { id: 'O01_s1', label: '贵丰公馆', x: 262, z: 328, w: 24, d: 68, rotDeg: 10, height: 34, floors: 11, archetype: 'citySlab' },
-  { id: 'O01_r1', x: 332, z: 145, w: 22, d: 72, rotDeg: 16, height: 32, floors: 10, archetype: 'citySlab' },
-  { id: 'O01_r2', x: 374, z: 158, w: 22, d: 72, rotDeg: 16, height: 32, floors: 10, archetype: 'citySlab' },
-  { id: 'O01_r3', x: 416, z: 170, w: 22, d: 72, rotDeg: 16, height: 32, floors: 10, archetype: 'citySlab' },
-  { id: 'O01_r4', x: 316, z: 240, w: 22, d: 74, rotDeg: 16, height: 32, floors: 10, archetype: 'citySlab' },
-  { id: 'O01_r5', x: 358, z: 252, w: 22, d: 74, rotDeg: 16, height: 32, floors: 10, archetype: 'citySlab' },
-  { id: 'O01_r6', x: 400, z: 264, w: 22, d: 74, rotDeg: 16, height: 32, floors: 10, archetype: 'citySlab' },
-  { id: 'O01_r7', x: 300, z: 332, w: 22, d: 68, rotDeg: 16, height: 30, floors: 10, archetype: 'citySlab' },
-  { id: 'O01_r8', x: 342, z: 344, w: 22, d: 68, rotDeg: 16, height: 30, floors: 10, archetype: 'citySlab' },
-  // 峡谷美地小区 (5-11栋) directly south of 峡江北路 across from South Gate per official routing map!
-  { id: 'XG_5', label: '峡谷美地 5栋', x: 14, z: 412, w: 11, d: 28, rotDeg: 15, height: 28, floors: 9, archetype: 'citySlab' },
-  { id: 'XG_6', label: '峡谷美地 6栋', x: 22, z: 448, w: 11, d: 28, rotDeg: 15, height: 28, floors: 9, archetype: 'citySlab' },
-  { id: 'XG_7', label: '峡谷美地 7栋', x: 30, z: 484, w: 11, d: 28, rotDeg: 15, height: 28, floors: 9, archetype: 'citySlab' },
-  { id: 'XG_8', label: '峡谷美地 8栋', x: 58, z: 408, w: 32, d: 12, rotDeg: 0, height: 30, floors: 10, archetype: 'citySlab' },
-  { id: 'XG_9', label: '峡谷美地 9栋', x: 58, z: 438, w: 32, d: 12, rotDeg: 0, height: 30, floors: 10, archetype: 'citySlab' },
-  { id: 'XG_10', label: '峡谷美地 10栋', x: 58, z: 468, w: 32, d: 12, rotDeg: 0, height: 30, floors: 10, archetype: 'citySlab' },
-  { id: 'XG_11', label: '峡谷美地 11栋', x: 58, z: 498, w: 32, d: 12, rotDeg: 0, height: 30, floors: 10, archetype: 'citySlab' },
-  // NE apartment slabs across Wuling Ave
-  { id: 'O01_n1', x: 368, z: -378, w: 58, d: 20, rotDeg: 34, height: 34, floors: 11, archetype: 'citySlab' },
-  { id: 'O01_n2', x: 398, z: -338, w: 58, d: 20, rotDeg: 34, height: 34, floors: 11, archetype: 'citySlab' },
-  { id: 'O01_n3', x: 428, z: -298, w: 58, d: 20, rotDeg: 34, height: 34, floors: 11, archetype: 'citySlab' },
-];
+/** Off-campus surrounding buildings cleared per user request (keeping campus-only scene). */
+export const CITY_BUILDINGS: BuildingDef[] = [];
 
 export const SECONDARY_GATES: SecondaryGateDef[] = [
   { id: 'G02', label: '西门', x: -78, z: 184, rotDeg: 40, width: 12 },
@@ -359,7 +321,7 @@ export const MAIN_GATE = {
 
 export const SPORTS_VENUES: CourtDef[] = [
   { id: 'S01', x: 177, z: -184, w: 90, d: 158, rotDeg: 12, kind: 'track' },
-  { id: 'S02', x: 49, z: 8, w: 56, d: 66, rotDeg: 12, kind: 'badminton', cols: 2, rows: 2 },
+  { id: 'S02', x: 42, z: 8, w: 42, d: 56, rotDeg: 10, kind: 'badminton', cols: 2, rows: 2 },
   { id: 'S03', x: 110, z: 10, w: 34, d: 96, rotDeg: 13, kind: 'basketballDark', cols: 1, rows: 3 },
   { id: 'S04', x: 91, z: -187, w: 36, d: 80, rotDeg: 12, kind: 'droneField' },
   { id: 'S05', x: -56, z: 11, w: 38, d: 16, rotDeg: 0, kind: 'badminton', cols: 2, rows: 1 },
@@ -368,13 +330,12 @@ export const SPORTS_VENUES: CourtDef[] = [
 export const CAMPUS_PLAZAS: PlazaDef[] = [
   { id: 'P01', x: 24, z: 97, w: 58, d: 52, rotDeg: 0, kind: 'granite' },
   { id: 'P02', x: 24, z: 262, w: 46, d: 154, rotDeg: 0, kind: 'southAxis' },
-  { id: 'P03_main', x: 11, z: 6, w: 18, d: 62, rotDeg: 4, kind: 'diamond' },
+  { id: 'P03_main', x: 8.5, z: 6, w: 12.5, d: 58, rotDeg: 4, kind: 'diamond' },
   { id: 'P03_c1', x: 64, z: -105, w: 58, d: 25, rotDeg: 15, kind: 'diamond' },
   { id: 'P03_c2', x: 56, z: -59, w: 58, d: 25, rotDeg: 15, kind: 'diamond' },
   { id: 'P04', x: 14, z: -203, w: 28, d: 44, rotDeg: 25, kind: 'oval' },
   { id: 'PK_SE', x: 122, z: 332, w: 62, d: 24, rotDeg: 0, kind: 'parking' },
   { id: 'P3_park', x: 122, z: 189, w: 54, d: 24, rotDeg: 0, kind: 'parking' },
-  { id: 'P12_park', x: -10, z: 444, w: 18, d: 64, rotDeg: 15, kind: 'parking' },
   { id: 'PK_AUD', x: 158, z: -40, w: 56, d: 26, rotDeg: 12, kind: 'granite' },
   { id: 'PK_NE', x: 122, z: -286, w: 68, d: 46, rotDeg: 10, kind: 'granite' },
 ];
@@ -383,52 +344,52 @@ export const CAMPUS_PLAZAS: PlazaDef[] = [
  * Internal campus roads measured directly from q_north/mid/south.png.
  */
 export const CAMPUS_ROADS: RoadPath[] = [
-  // West main spine running N-S from NW dorm bend down to Library west road & SW corner
+  // West main spine running N-S from NW training courtyard down to Library west road & SW bend
   {
     id: 'R_west_spine',
     width: 7.2,
     kind: 'campusAsphalt',
     points: [
-      [-18, -280], [-20, -230], [-20, -175], [-19, -110], [-18, -45], [-10, 15], [-9, 44], [-18, 72], [-30, 108], [-44, 152], [-72, 185], [-108, 198],
+      [-18, -264], [-20, -225], [-20, -175], [-19, -110], [-18, -45], [-10, 15], [-9, 48], [-18, 72], [-30, 108], [-44, 152], [-72, 185], [-104, 198],
     ],
   },
-  // Hilltop north loop routed cleanly SOUTH of 叉车实训基地 (36, -270)
+  // Hilltop north loop routed cleanly SOUTH of 叉车实训基地 (36, -270), connecting R_west_spine <-> R_east_spine
   {
     id: 'R_north_loop',
     width: 6.4,
     kind: 'campusAsphalt',
     points: [
-      [-18, -225], [-8, -246], [16, -254], [56, -254], [96, -252], [134, -252],
+      [-20, -225], [-10, -246], [16, -254], [56, -254], [96, -252], [140, -252],
     ],
   },
-  // East main spine running straight past teaching wings, basketball courts, Library east, down to South Gate road
+  // East main spine stopping cleanly INSIDE South Gate fence at [66, 336] (T-junction with R_south_east)
   {
     id: 'R_east_spine',
     width: 7.2,
     kind: 'campusAsphalt',
     points: [
-      [152, -310], [142, -260], [122, -195], [104, -135], [88, -68], [76, -8], [67, 46], [62, 100], [63, 175], [64, 260], [66, 342],
+      [152, -304], [140, -252], [122, -195], [104, -135], [88, -68], [76, -8], [70, 55], [62, 100], [63, 175], [64, 260], [66, 336],
     ],
   },
-  // Cross road south of basketball courts linking West Spine -> Main North Plaza -> East Spine (clear of B07 SE corner)
+  // Cross road south of basketball courts linking West Spine -> Main North Plaza -> East Spine -> East Gate rear
   {
     id: 'R_mid_cross',
     width: 6.6,
     kind: 'campusAsphalt',
     points: [
-      [-9, 48], [10, 50], [42, 54], [70, 55], [116, 68], [160, 82], [190, 92],
+      [-9, 48], [10, 50], [42, 54], [70, 55], [116, 68], [156, 80], [178, 86],
     ],
   },
-  // East service road along SE boundary (east of SE Tower & B08a/b)
+  // East service road from East Gate rear down to campus SE gate opening (kept strictly inside campus perimeter)
   {
     id: 'R_se_service',
     width: 5.8,
     kind: 'campusAsphalt',
     points: [
-      [188, 92], [184, 132], [174, 200], [162, 275], [156, 342],
+      [178, 86], [176, 108], [182, 134], [174, 200], [162, 275], [156, 336], [156, 345],
     ],
   },
-  // Inner south apron flanking east & west of Main Gate without slicing through the monument wall
+  // Inner south west road (terminated with a paved turnaround cul-de-sac at [-70, 336])
   {
     id: 'R_south_west',
     width: 6.8,
@@ -437,21 +398,22 @@ export const CAMPUS_ROADS: RoadPath[] = [
       [-70, 336], [-2, 336],
     ],
   },
+  // Inner south east driveway linking R_east_spine directly into P1 (PK_SE) west opening
   {
     id: 'R_south_east',
     width: 6.8,
     kind: 'campusAsphalt',
     points: [
-      [50, 336], [156, 336],
+      [66, 336], [91, 332],
     ],
   },
-  // SW hillside spur road beside solar buildings
+  // SW hillside spur road branching cleanly from R_west_spine [-18, 72]
   {
     id: 'R_sw_connector',
     width: 6.2,
     kind: 'campusAsphalt',
     points: [
-      [-22, 72], [-48, 98], [-82, 145], [-108, 198],
+      [-18, 72], [-48, 98], [-82, 145], [-104, 198],
     ],
   },
   // Pedestrian walkway linking Auditorium plaza to Teaching wings
@@ -472,3 +434,75 @@ export const SKYBRIDGES = [
   { x1: 31, z1: -76, x2: 24, z2: -42, width: 4.4, floors: 3, height: 13.5 },
   { x1: 38, z1: -122, x2: 31, z2: -88, width: 4.4, floors: 3, height: 13.5 },
 ];
+
+/**
+ * Single source of truth for the campus cutaway boundary polygon (CCW-signed in XZ world meters),
+ * hugging ~2.4m outside the perimeter wall with clean aprons at South Gate (G01) and East Gate (G03).
+ */
+export const CAMPUS_BOUNDARY_POLY: [number, number][] = [
+  [-8.0, 365.5],
+  [58.0, 365.5],
+  [58.0, 346.5],
+  [73.0, 345.2],
+  [116.0, 348.5],
+  [166.5, 348.5],
+  [172.5, 275.0],
+  [184.5, 200.0],
+  [192.5, 134.0],
+  [194.5, 99.0],
+  [199.5, 96.0],
+  [201.5, 76.0],
+  [196.5, 73.0],
+  [214.5, 18.0],
+  [232.5, -40.0],
+  [250.5, -108.0],
+  [265.0, -182.0],
+  [265.5, -242.0],
+  [250.5, -266.0],
+  [194.5, -328.5],
+  [98.0, -349.0],
+  [-88.5, -341.0],
+  [-94.5, -264.0],
+  [-98.5, -175.0],
+  [-98.5, -75.0],
+  [-100.5, 12.0],
+  [-104.5, 52.0],
+  [-118.5, 125.0],
+  [-126.5, 178.0],
+  [-118.5, 201.0],
+  [-112.5, 240.0],
+  [-98.5, 315.0],
+  [-82.5, 346.0],
+  [-8.0, 346.0],
+];
+
+export function isPointInCampusPoly(x: number, z: number, poly: [number, number][] = CAMPUS_BOUNDARY_POLY): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-12) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Signed Euclidean distance to campus polygon (negative inside, positive outside). */
+export function signedDistToCampusPoly(x: number, z: number, poly: [number, number][] = CAMPUS_BOUNDARY_POLY): number {
+  let minDistSq = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[j];
+    const [bx, bz] = poly[i];
+    const vx = bx - ax;
+    const vz = bz - az;
+    const l2 = vx * vx + vz * vz || 1e-8;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2));
+    const dx = x - (ax + vx * t);
+    const dz = z - (az + vz * t);
+    const dSq = dx * dx + dz * dz;
+    if (dSq < minDistSq) minDistSq = dSq;
+  }
+  const dist = Math.sqrt(minDistSq);
+  return isPointInCampusPoly(x, z, poly) ? -dist : dist;
+}

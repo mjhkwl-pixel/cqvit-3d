@@ -347,15 +347,24 @@ html, body {
   display: none;
 }
 
-.zoom-controls {
+.zoom-controls,
+.elev-controls {
   position: absolute;
-  right: 162px;
   bottom: 16px;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 4px;
   border-radius: 999px;
+  touch-action: none;
+}
+
+.zoom-controls {
+  right: 162px;
+}
+
+.elev-controls {
+  right: 204px;
 }
 
 .zoom-btn {
@@ -372,15 +381,22 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  touch-action: none;
   transition: background 0.16s ease;
+}
+
+.elev-btn {
+  font-size: 11px;
 }
 
 .zoom-btn:hover {
   background: rgba(255, 255, 255, 0.16);
 }
 
-.zoom-btn:active {
-  background: rgba(255, 255, 255, 0.28);
+.zoom-btn:active,
+.elev-btn.active {
+  background: rgba(84, 198, 255, 0.34);
+  color: #fff;
 }
 
 .touch-mode-btn {
@@ -519,6 +535,10 @@ html, body {
   .zoom-controls {
     right: 12px;
     bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  .elev-controls {
+    right: 12px;
+    bottom: calc(144px + env(safe-area-inset-bottom, 0px));
   }
   .touch-joystick {
     left: 14px;

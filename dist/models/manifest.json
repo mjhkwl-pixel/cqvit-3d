@@ -1,0 +1,65 @@
+{
+  "sedan": {
+    "file": "sedan.glb",
+    "targetLength": 4.65,
+    "rotY": 0,
+    "paintHueRange": [155, 208, 0.16],
+    "clearcoat": 0.72
+  },
+  "suv": {
+    "file": "suv.glb",
+    "targetLength": 4.65,
+    "rotY": 0,
+    "paintHueRange": [70, 130, 0.12],
+    "clearcoat": 0.68
+  },
+  "scooter": {
+    "file": "scooter.glb",
+    "targetLength": 1.65,
+    "rotY": 0,
+    "paintHueRange": [130, 185, 0.16],
+    "clearcoat": 0.55
+  },
+  "student": {
+    "file": "student.glb",
+    "targetHeight": 1.74,
+    "walkClip": "walk",
+    "rotY": 0
+  },
+  "student2": {
+    "file": "student_girl.glb",
+    "targetHeight": 1.65,
+    "walkClip": "walk",
+    "rotY": 0
+  },
+  "student3": {
+    "file": "student_boy2.glb",
+    "targetHeight": 1.71,
+    "walkClip": "walk",
+    "rotY": 0
+  },
+  "student4": {
+    "file": "student_sweater.glb",
+    "targetHeight": 1.64,
+    "walkClip": "walk",
+    "rotY": 0
+  },
+  "student5": {
+    "file": "student_athlete.glb",
+    "targetHeight": 1.68,
+    "walkClip": "walk",
+    "rotY": 0
+  },
+  "student6": {
+    "file": "student_man.glb",
+    "targetHeight": 1.78,
+    "walkClip": "walk",
+    "rotY": 0
+  },
+  "student7": {
+    "file": "student_woman.glb",
+    "targetHeight": 1.67,
+    "walkClip": "walk",
+    "rotY": 0
+  }
+}

@@ -38,8 +38,8 @@ export class CampusCollision {
 
   /** Resolve horizontal player circle (x, z, radius) against all OBB colliders with smooth wall sliding. */
   resolve(x: number, z: number, radius = 0.65): [number, number] {
-    let px = Math.max(-560, Math.min(540, x));
-    let pz = Math.max(-560, Math.min(540, z));
+    let px = Math.max(-140, Math.min(275, x));
+    let pz = Math.max(-360, Math.min(375, z));
 
     for (const b of this.boxes) {
       const dx = px - b.cx;

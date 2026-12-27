@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { CampusHeightfield } from '../core/heightfield';
-import { CAMPUS_BUILDINGS, CAMPUS_PLAZAS, CAMPUS_ROADS, SPORTS_VENUES } from '../data/campusData';
+import { CAMPUS_BUILDINGS, CAMPUS_PLAZAS, CAMPUS_ROADS, SPORTS_VENUES, signedDistToCampusPoly } from '../data/campusData';
 import { PbrMaterialSet } from '../materials/pbrLibrary';
 import { createBulletinBoardTex, createWayfindingSignTex } from '../materials/signage';
 import { AcAnchor, SolarAnchor } from './buildingBuilder';
+import { buildCampusScooters, buildCampusStudents, buildCampusVehicles } from './actorsBuilder';
 
 function seeded(seed: number): () => number {
   let s = seed >>> 0;
@@ -14,20 +15,22 @@ function seeded(seed: number): () => number {
 }
 
 /** Realistic alpha-tested leaf cluster card texture (NO cartoon spheres!). */
-function createLeafClusterTexture(aniso: number, hueTint: 'camphor' | 'ginkgo' | 'forest'): THREE.CanvasTexture {
+function createLeafClusterTexture(aniso: number, hueTint: 'camphor' | 'ginkgo' | 'forest' | 'blossom'): THREE.CanvasTexture {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const ctx = c.getContext('2d')!;
-  const rnd = seeded(hueTint === 'camphor' ? 101 : hueTint === 'ginkgo' ? 202 : 303);
+  const rnd = seeded(hueTint === 'camphor' ? 101 : hueTint === 'ginkgo' ? 202 : hueTint === 'blossom' ? 404 : 303);
 
   ctx.clearRect(0, 0, S, S);
   const palette =
     hueTint === 'camphor'
       ? ['#2d4d24', '#39612d', '#497336', '#56803e', '#24401d']
       : hueTint === 'ginkgo'
-      ? ['#5a7a34', '#6d8d3c', '#829c46', '#4a682c', '#8fae4c']
+      ? ['#7f9630', '#a9a632', '#cab33a', '#d8be48', '#688029']
+      : hueTint === 'blossom'
+      ? ['#edd4dc', '#e5b6c7', '#f5e8ec', '#d99bb3', '#52733a']
       : ['#244222', '#2f542a', '#3d6634', '#4d753f', '#1c351a'];
 
   // Subtle branching twig veins radiating from center-bottom
@@ -158,8 +161,9 @@ function insideCampusExclusion(x: number, z: number): boolean {
     const lz = dx * Math.sin(rad) + dz * Math.cos(rad);
     if (Math.abs(lx) < s.w * 0.5 + 2.5 && Math.abs(lz) < s.d * 0.5 + 2.5) return true;
   }
-  // Keep main south plaza esplanade, plazas, oval garden, staircase, stepping-stone path & forklift base clear
+  // Keep main south plaza esplanade, East Gate G03, plazas, oval garden, staircase, stepping-stone path & forklift base clear
   if (x > 2 && x < 48 && z > 72 && z < 345) return true;
+  if (Math.hypot(x - 188, z - 86) < 12.5) return true;
   if (Math.abs(x - 36) < 15 && Math.abs(z + 270) < 9) return true;
   if (x > -17.5 && x < 2.5 && z > -206.5 && z < -199.5) return true;
   if (x > 98 && x < 152 && z > 128 && z < 204) return true;
@@ -228,7 +232,7 @@ export function buildFoliageAndProps(
   const { trunkGeo, crownGeo } = buildTreeArchetype();
 
   const windUniform = { value: 0 };
-  const makeLeafMat = (kind: 'camphor' | 'ginkgo' | 'forest') => {
+  const makeLeafMat = (kind: 'camphor' | 'ginkgo' | 'forest' | 'blossom') => {
     const mat = new THREE.MeshStandardMaterial({
       map: createLeafClusterTexture(aniso, kind),
       alphaTest: 0.42,
@@ -257,10 +261,11 @@ export function buildFoliageAndProps(
   };
 
   // Collect exact campus tree positions matching Esri z=18 avenues, orchard, hillside, & canyon rim!
-  type TreeSpot = { x: number; z: number; scale: number; rot: number; kind: 0 | 1 | 2 };
+  type TreeSpot = { x: number; z: number; scale: number; rot: number; kind: 0 | 1 | 2 | 3 };
   const spots: TreeSpot[] = [];
 
-  const pushTree = (x: number, z: number, scale: number, kind: 0 | 1 | 2) => {
+  const pushTree = (x: number, z: number, scale: number, kind: 0 | 1 | 2 | 3) => {
+    if (signedDistToCampusPoly(x, z) > -2.8) return;
     if (insideCampusExclusion(x, z)) return;
     if (onCampusRoad(x, z, 1.4)) return;
     spots.push({ x, z, scale, rot: rnd() * Math.PI * 2, kind });
@@ -272,63 +277,102 @@ export function buildFoliageAndProps(
     const roadX = 63 + ((z - 175) / 167) * 3;
     const lx = roadX - 7.1;
     const rx = roadX + 6.8;
-    pushTree(lx, z, 0.92 + rnd() * 0.22, 0);
-    pushTree(rx, z, 0.92 + rnd() * 0.22, 0);
+    const lk: 0 | 1 | 3 = Math.round(z) % 3 === 0 ? 1 : 0;
+    const rk: 0 | 1 | 3 = Math.round(z) % 2 === 0 ? 1 : 0;
+    pushTree(lx, z, 0.92 + rnd() * 0.22, lk);
+    pushTree(rx, z, 0.92 + rnd() * 0.22, rk);
     pitCoords.push([lx, z], [rx, z]);
   }
   // 2. Tree avenue along West Spine Road (strictly clear of road width!)
   for (let z = -220; z <= 60; z += 13) {
-    pushTree(-11.5, z, 0.9 + rnd() * 0.25, 0);
+    pushTree(-11.5, z, 0.9 + rnd() * 0.25, z % 26 === 0 ? 1 : 0);
   }
-  // 3. Tree avenue framing East Basketball Courts (S03) & East Spine
-  for (let z = -230; z <= 55; z += 11) {
-    if (z < -150 || z > -35) pushTree(86 - (z + 230) * 0.05, z, 0.85 + rnd() * 0.25, 1);
+  // 3. Lush photo-matched tree avenues around S03 basketball, S02 badminton, R_east_spine, East Gate rear & S01 stadium crest
+  const eastRoadX = (z: number) => 76 + ((z - (-8)) / (46 - (-8))) * (67 - 76);
+  for (let z = -30; z <= 48; z += 11) {
+    // East edge of R_east_spine (clear of burgundy hedge + S03 basketball!)
+    pushTree(eastRoadX(z) + 8.6, z, 0.86 + rnd() * 0.22, z % 22 === 0 ? 1 : 0);
+    // West edge of R_east_spine (outside granite sidewalk + balustrade, clear of S02!)
+    pushTree(eastRoadX(z) - 8.2, z, 0.78 + rnd() * 0.20, z % 33 === 0 ? 3 : 0);
+  }
+  // Dense rounded camphor row along EAST side of S03 basketball court in front of B09/B10 (photo exact!)
+  for (let z = -34; z <= 46; z += 9.5) {
+    const cxEast = 110 + (z - 10) * 0.23 + 21.8;
+    pushTree(cxEast, z, 0.90 + rnd() * 0.22, 0);
+  }
+  // Framing camphor + purple-red blossom accents along S02 badminton court NW/W edge (photo exact!)
+  for (const [bx, bz, bs, bk] of [
+    [18, -18, 0.86, 0], [17, -6, 0.78, 3], [16, 8, 0.82, 0], [16, 22, 0.76, 3],
+    [17, 34, 0.84, 0], [28, -24, 0.80, 0], [42, -26, 0.78, 3], [56, -24, 0.84, 0],
+  ] as [number, number, number, 0 | 1 | 2 | 3][]) {
+    pushTree(bx, bz, bs, bk);
+  }
+  // East Gate G03 rear boulevard along R_mid_cross (116,68 -> 178,86, photo exact!)
+  for (let t = 0.08; t <= 0.92; t += 0.16) {
+    const mx = 116 + (176 - 116) * t;
+    const mz = 68 + (85 - 68) * t;
+    pushTree(mx - 1.5, mz - 7.6, 0.86 + rnd() * 0.22, 0);
+    pushTree(mx + 1.5, mz + 7.6, 0.84 + rnd() * 0.22, t > 0.6 ? 1 : 0);
+  }
+  // Trees cresting the east hillside behind B19 stadium sky-blue bleachers (photo exact!)
+  for (let z = -242; z <= -112; z += 13) {
+    const sx = 250 + (z + 178) * 0.21 + (rnd() - 0.5) * 3;
+    pushTree(sx, z, 0.95 + rnd() * 0.35, z % 26 === 0 ? 2 : 0);
+  }
+  // Upper east spine boulevard north of S03 toward stadium
+  for (let z = -230; z <= -45; z += 13) {
+    if (z < -150 || z > -95) pushTree(86 - (z + 230) * 0.05 + 8, z, 0.86 + rnd() * 0.24, 1);
   }
   // 4. NW Row-Planted Orchard (exact grid south of B18b in q_north.png!)
   for (let ox = -84; ox <= -34; ox += 8.2) {
     for (let oz = -246; oz <= -196; oz += 8.5) {
-      spots.push({ x: ox + (rnd() - 0.5) * 1.2, z: oz + (rnd() - 0.5) * 1.2, scale: 0.62 + rnd() * 0.16, rot: rnd() * Math.PI * 2, kind: 1 });
+      const tx = ox + (rnd() - 0.5) * 1.2;
+      const tz = oz + (rnd() - 0.5) * 1.2;
+      if (signedDistToCampusPoly(tx, tz) <= -2.8) {
+        spots.push({ x: tx, z: tz, scale: 0.62 + rnd() * 0.16, rot: rnd() * Math.PI * 2, kind: 1 });
+      }
     }
   }
   // 5. Oval hilltop park & teaching courtyard specimen trees
   for (let i = 0; i < 42; i++) {
     const x = -12 + rnd() * 58;
     const z = -255 + rnd() * 145;
-    pushTree(x, z, 0.8 + rnd() * 0.35, i % 3 === 0 ? 1 : 0);
+    pushTree(x, z, 0.8 + rnd() * 0.35, i % 7 === 0 ? 3 : i % 3 === 0 ? 1 : 0);
   }
-  // 6. West outer canyon edge & cliffside dense Wuling evergreen forest!
-  for (let i = 0; i < 920; i++) {
-    const x = -580 + rnd() * 480;
-    const z = -620 + rnd() * 1240;
-    if (x > -108 && z > -350 && z < 340) continue; // keep inside west campus wall clean
-    // Skip main G319 asphalt corridor & SW arterial roads
-    if (x > -120 && x < -90 && z > -350 && z < 65) continue;
-    if (onCampusRoad(x, z, 4.0)) continue;
-    const y = hf.getHeight(x, z);
-    if (y < -105) continue;
-    spots.push({ x, z, scale: 1.2 + rnd() * 1.1, rot: rnd() * Math.PI * 2, kind: 2 });
+  // 5b. Ornamental blossom accents framing 博雅广场 outer lawn, Library flank, & canteen corner
+  for (const [bx, bz, bs] of [
+    [-4, 212, 0.78], [-6, 286, 0.82], [-8, 174, 0.76], [52, 168, 0.78],
+    [-14, 62, 0.76], [-24, 58, 0.72], [88, 128, 0.80], [92, 168, 0.74],
+    [156, 134, 0.80], [-2, -196, 0.74], [30, -192, 0.76], [3, -214, 0.72],
+    [76, 240, 0.78], [76, 290, 0.76],
+  ]) {
+    pushTree(bx, bz, bs, 3);
   }
-  // 7. North hillside scrub & SE lawn accents
-  for (let i = 0; i < 65; i++) {
-    const x = -120 + rnd() * 360;
-    const z = -430 + rnd() * 85;
-    pushTree(x, z, 0.9 + rnd() * 0.55, 2);
+  // 5c. Flanking camphor & autumn-accent specimen trees framing Boya Plaza lawns & Library corners (video k03/k09/k10/k12!)
+  for (const [bx, bz, bs, bk] of [
+    [9.4, 287.5, 0.78, 0], [38.6, 287.5, 0.76, 3],
+    [9.2, 253.5, 0.74, 3], [38.8, 253.5, 0.80, 0],
+    [10.2, 231.0, 0.72, 0], [37.8, 231.0, 0.74, 1],
+    [4.2, 186.5, 0.84, 0], [49.2, 186.0, 0.82, 0],
+  ] as [number, number, number, 0 | 1 | 2 | 3][]) {
+    spots.push({ x: bx, z: bz, scale: bs, rot: rnd() * Math.PI * 2, kind: bk });
   }
-  // Randomize small clusters around B08a/B08b green lawn & West edge
+  // (Off-campus canyon evergreen forest & outer north hillside scrub removed for campus-only scene)
+  // Small clusters around B08a/B08b green lawn & inner West edge
   for (let i = 0; i < 24; i++) {
-    pushTree(85 + rnd() * 90, 128 + rnd() * 72, 0.85 + rnd() * 0.35, i % 2 === 0 ? 0 : 1);
+    pushTree(85 + rnd() * 90, 128 + rnd() * 72, 0.85 + rnd() * 0.35, i % 5 === 0 ? 3 : i % 2 === 0 ? 0 : 1);
   }
-  // South border park trees along East side of campus
   for (let z = -320; z <= 330; z += 18) {
-    if (hf.getHeight(-98, z) > -20) pushTree(-98, z, 0.85 + rnd() * 0.3, 0);
+    if (hf.getHeight(-98, z) > -20) pushTree(-93, z, 0.85 + rnd() * 0.3, 0);
   }
 
-  // Group into 3 species InstancedMeshes (1 trunk mesh + 3 leaf meshes -> only 4 draw calls!)
+  // Group into 4 species InstancedMeshes (1 trunk mesh + 4 leaf meshes -> only 5 draw calls!)
   const dummy = new THREE.Object3D();
   const trunkInst = new THREE.InstancedMesh(trunkGeo, mats.bark, spots.length);
   trunkInst.castShadow = true;
   trunkInst.receiveShadow = true;
-  const speciesBuckets: TreeSpot[][] = [[], [], []];
+  const speciesBuckets: TreeSpot[][] = [[], [], [], []];
+  const shadowSpots: TreeSpot[] = [];
   spots.forEach((sp, i) => {
     const y = hf.getHeight(sp.x, sp.z) - 0.15;
     dummy.position.set(sp.x, y, sp.z);
@@ -337,10 +381,11 @@ export function buildFoliageAndProps(
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
     speciesBuckets[sp.kind].push(sp);
+    if (sp.kind !== 2) shadowSpots.push(sp);
   });
   scene.add(trunkInst);
 
-  const kindNames: ('camphor' | 'ginkgo' | 'forest')[] = ['camphor', 'ginkgo', 'forest'];
+  const kindNames: ('camphor' | 'ginkgo' | 'forest' | 'blossom')[] = ['camphor', 'ginkgo', 'forest', 'blossom'];
   speciesBuckets.forEach((bucket, k) => {
     if (!bucket.length) return;
     const inst = new THREE.InstancedMesh(crownGeo, makeLeafMat(kindNames[k]), bucket.length);
@@ -351,16 +396,48 @@ export function buildFoliageAndProps(
       const y = hf.getHeight(sp.x, sp.z) - 0.15;
       dummy.position.set(sp.x, y, sp.z);
       dummy.rotation.set(0, sp.rot, 0);
-      dummy.scale.setScalar(sp.scale);
+      dummy.scale.set(sp.scale * (0.94 + rnd() * 0.14), sp.scale * (0.92 + rnd() * 0.18), sp.scale * (0.94 + rnd() * 0.14));
       dummy.updateMatrix();
       inst.setMatrixAt(idx, dummy.matrix);
-      const shade = 0.82 + rnd() * 0.34;
-      tint.setRGB(shade, shade * (0.96 + rnd() * 0.08), shade * 0.94);
+      const shade = k === 3 ? 0.90 + rnd() * 0.18 : 0.82 + rnd() * 0.34;
+      tint.setRGB(shade, shade * (k === 1 ? 0.98 + rnd() * 0.08 : 0.96 + rnd() * 0.08), shade * (k === 1 ? 0.88 : 0.94));
       inst.setColorAt(idx, tint);
     });
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     scene.add(inst);
   });
+
+  // Soft contact-shadow grounding discs underneath campus trees (1 draw call, zero shadow-map cost)
+  if (shadowSpots.length > 0) {
+    const shC = document.createElement('canvas');
+    shC.width = 64; shC.height = 64;
+    const shCtx = shC.getContext('2d')!;
+    const sg = shCtx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    sg.addColorStop(0, 'rgba(10, 14, 10, 0.34)');
+    sg.addColorStop(0.55, 'rgba(12, 18, 12, 0.14)');
+    sg.addColorStop(1, 'rgba(12, 18, 12, 0.0)');
+    shCtx.fillStyle = sg;
+    shCtx.fillRect(0, 0, 64, 64);
+    const shTex = new THREE.CanvasTexture(shC);
+    const shMat = new THREE.MeshBasicMaterial({
+      map: shTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -3,
+    });
+    const shInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(5.6, 5.6).rotateX(-Math.PI / 2), shMat, shadowSpots.length);
+    shadowSpots.forEach((sp, i) => {
+      const sy = Math.max(getSurfaceY(sp.x, sp.z), hf.getHeight(sp.x, sp.z) + 0.06) + 0.03;
+      dummy.position.set(sp.x, sy, sp.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(sp.scale);
+      dummy.updateMatrix();
+      shInst.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(shInst);
+  }
 
   // --- 3D Swaying Botanical Grass Blade Tufts (1 single InstancedMesh draw call!) ---
   {
@@ -370,11 +447,11 @@ export function buildFoliageAndProps(
     const gctx = gc.getContext('2d')!;
     gctx.clearRect(0, 0, 128, 128);
     const grnd = seeded(707);
-    const gPalette = ['#315024', '#416630', '#547c3a', '#688d43', '#2a451f'];
-    for (let b = 0; b < 26; b++) {
-      const bx = 22 + grnd() * 84;
-      const tipX = bx + (grnd() - 0.5) * 38;
-      const h = 48 + grnd() * 68;
+    const gPalette = ['#426b2d', '#548238', '#669642', '#78a54c', '#3b5f27'];
+    for (let b = 0; b < 30; b++) {
+      const bx = 20 + grnd() * 88;
+      const tipX = bx + (grnd() - 0.5) * 36;
+      const h = 44 + grnd() * 64;
       const bw = 4 + grnd() * 5;
       gctx.fillStyle = gPalette[Math.floor(grnd() * gPalette.length)];
       gctx.beginPath();
@@ -388,13 +465,13 @@ export function buildFoliageAndProps(
     grassTex.colorSpace = THREE.SRGBColorSpace;
     grassTex.anisotropy = aniso;
 
-    const gA = new THREE.PlaneGeometry(0.95, 0.58); gA.translate(0, 0.25, 0);
+    const gA = new THREE.PlaneGeometry(0.58, 0.34); gA.translate(0, 0.14, 0);
     const gB = gA.clone(); gB.rotateY(Math.PI / 3);
     const gC = gA.clone(); gC.rotateY((Math.PI * 2) / 3);
     const grassTuftGeo = mergeSimpleGeos([gA, gB, gC]);
 
     const grassMat = new THREE.MeshStandardMaterial({
-      map: grassTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9, metalness: 0.0,
+      map: grassTex, alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.92, metalness: 0.0,
     });
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uWindTime = windUniform;
@@ -408,8 +485,8 @@ export function buildFoliageAndProps(
            #else
              float gp = 0.0;
            #endif
-           float tipMask = clamp(transformed.y / 0.55, 0.0, 1.0);
-           transformed.x += sin(uWindTime * 1.9 + gp) * 0.08 * tipMask;`
+           float tipMask = clamp(transformed.y / 0.34, 0.0, 1.0);
+           transformed.x += sin(uWindTime * 1.9 + gp) * 0.055 * tipMask;`
         );
     };
 
@@ -418,31 +495,35 @@ export function buildFoliageAndProps(
       for (let i = 0; i < count; i++) {
         const gx = x0 + rnd() * (x1 - x0);
         const gz = z0 + rnd() * (z1 - z0);
+        if (signedDistToCampusPoly(gx, gz) > -2.2) continue;
         if (insideCampusExclusion(gx, gz)) continue;
-        if (onCampusRoad(gx, gz, 1.0)) continue;
-        gSpots.push([gx, gz, 0.72 + rnd() * 0.72]);
+        if (onCampusRoad(gx, gz, 1.3)) continue;
+        if (hf.getNormal(gx, gz)[1] < 0.88) continue; // skip steep embankments so tufts never float sideways
+        gSpots.push([gx, gz, 0.72 + rnd() * 0.56]);
       }
     };
-    addGrassZone(-14, 52, -256, -150, 380);   // P04 hilltop oval park slopes
-    addGrassZone(88, 165, 132, 208, 320);     // SE horticulture garden lawn
-    addGrassZone(-90, -28, -250, -190, 220);  // NW orchard aisles
-    addGrassZone(48, 86, 180, 330, 260);      // R_east_spine & P02 flanking embankments
-    addGrassZone(-12, 54, 15, 70, 140);       // Mid courtyard lawn fringes
-    addGrassZone(-98, -70, -180, 20, 160);    // West dorm outer green fringe
-    addGrassZone(-60, 80, -340, -290, 140);   // North hillside scrub fringe
+    addGrassZone(-14, 52, -256, -150, 480);   // P04 hilltop oval park slopes
+    addGrassZone(88, 165, 132, 208, 380);     // SE lawn around ping-pong terrace & P3
+    addGrassZone(-90, -28, -250, -190, 260);  // NW orchard aisles
+    addGrassZone(48, 86, 180, 330, 340);      // R_east_spine & P02 flanking embankments
+    addGrassZone(-12, 54, 15, 70, 180);       // Mid courtyard lawn fringes
+    addGrassZone(-98, -70, -180, 20, 220);    // West dorm outer green fringe
+    addGrassZone(-60, 80, -340, -290, 180);   // North hillside scrub fringe
+    addGrassZone(-6, 48, 128, 178, 160);      // Library side lawns
+    addGrassZone(72, 160, 210, 286, 220);     // Hotel & 行知楼 green lawn
 
     if (gSpots.length > 0) {
       const grassInst = new THREE.InstancedMesh(grassTuftGeo, grassMat, gSpots.length);
       grassInst.receiveShadow = true;
       const gCol = new THREE.Color();
       gSpots.forEach(([gx, gz, sc], i) => {
-        dummy.position.set(gx, hf.getHeight(gx, gz) - 0.05, gz);
+        dummy.position.set(gx, hf.getHeight(gx, gz) - 0.03, gz);
         dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
         dummy.scale.set(sc * 1.1, sc, sc * 1.1);
         dummy.updateMatrix();
         grassInst.setMatrixAt(i, dummy.matrix);
-        const shade = 0.78 + rnd() * 0.36;
-        gCol.setRGB(shade * (0.94 + rnd() * 0.1), shade, shade * 0.88);
+        const shade = 0.86 + rnd() * 0.24;
+        gCol.setRGB(shade * (0.94 + rnd() * 0.08), shade, shade * 0.88);
         grassInst.setColorAt(i, gCol);
       });
       if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
@@ -509,7 +590,7 @@ export function buildFoliageAndProps(
   // --- Campus Park Benches (timber seat + backrest + iron legs) ---
   const benchSpots: [number, number, number][] = [];
   for (let z = 204; z <= 322; z += 18) {
-    benchSpots.push([7, z, Math.PI / 2], [41, z, -Math.PI / 2]);
+    benchSpots.push([3.5, z, Math.PI / 2], [44.5, z, -Math.PI / 2]);
   }
   for (const [bx, bz, rot] of [
     [12, 82, 0], [36, 82, 0], [10, 114, Math.PI], [38, 114, Math.PI],
@@ -540,7 +621,7 @@ export function buildFoliageAndProps(
 
   // --- Sorted Recycling Bins (Blue/Green pairs along plazas, canteen & dorms) ---
   const binSpots: [number, number, number][] = [
-    [9, 224, 0], [39, 224, 0], [9, 290, 0], [39, 290, 0],
+    [3.8, 224, 0], [44.2, 224, 0], [3.8, 290, 0], [44.2, 290, 0],
     [16, 74, 0], [32, 74, 0], [-14, 42, 0], [-28, -28, 0],
     [32, -56, 0], [142, 34, 0], [-14, 240, 0], [116, 200, 0],
   ];
@@ -571,7 +652,8 @@ export function buildFoliageAndProps(
   // --- Granite Plaza Bollards along 博约广场 & 博雅广场 edges ---
   const bolSpots: [number, number][] = [];
   for (let x = 2; x <= 46; x += 4.4) {
-    bolSpots.push([x, 123], [x, 72]);
+    if (x < 15 || x > 34) bolSpots.push([x, 123]);
+    bolSpots.push([x, 72]);
   }
   const bolInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.16, 0.68, 8).translate(0, 0.34, 0), mats.curbStone, bolSpots.length);
   bolSpots.forEach(([px, pz], i) => {
@@ -586,42 +668,16 @@ export function buildFoliageAndProps(
   // --- Parked Bicycles & E-Scooters outside Canteen & Dorms (InstancedMesh) ---
   const scootClusters: [number, number, number, number][] = [
     [-82, 34, 6, 1.5], [-32, -24, 9, 0], [-32, -66, 9, 0], [-32, -108, 9, 0],
-    [136, 46, 8, -0.22], [32, -20, 8, -0.25],
+    [136, 46, 8, -0.22],
   ];
-  const scootBase = new THREE.BoxGeometry(0.45, 0.72, 1.48); scootBase.translate(0, 0.56, 0);
-  const scootStem = new THREE.BoxGeometry(0.55, 0.62, 0.14); scootStem.translate(0, 0.85, 0.52);
-  const scootGeo = mergeSimpleGeos([scootBase, scootStem]);
-  const totalScoot = scootClusters.reduce((s, c) => s + c[2], 0);
-  const scootInst = new THREE.InstancedMesh(
-    scootGeo,
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.32 }),
-    totalScoot
-  );
-  const scootPalette = [0x2c343e, 0xd8dce0, 0x3b6f9c, 0xc9423a, 0x628068, 0xe0b34c];
-  let si = 0;
-  for (const [cx, cz, count, rot] of scootClusters) {
-    for (let k = 0; k < count; k++) {
-      const sx = cx + k * 1.15 * Math.cos(rot);
-      const sz = cz + k * 1.15 * Math.sin(rot);
-      dummy.position.set(sx, getSurfaceY(sx, sz) - 0.02, sz);
-      dummy.rotation.set(0, rot + (rnd() - 0.5) * 0.14, 0);
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      scootInst.setMatrixAt(si, dummy.matrix);
-      binCol.setHex(scootPalette[(si + Math.floor(rnd() * 3)) % scootPalette.length]);
-      scootInst.setColorAt(si, binCol);
-      si++;
-    }
-  }
-  if (scootInst.instanceColor) scootInst.instanceColor.needsUpdate = true;
-  scene.add(scootInst);
+  buildCampusScooters(scene, scootClusters, getSurfaceY, rnd);
 
   // --- Campus Bulletin Boards (宣传栏) with real school motto & plazas ---
   const boardTex = createBulletinBoardTex(aniso);
   const boardFaceMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.35, metalness: 0.08 });
   for (const [bx, bz, rot] of [
-    [6.5, 250, Math.PI / 2],
-    [41.5, 250, -Math.PI / 2],
+    [3.0, 240, Math.PI / 2],
+    [45.0, 240, -Math.PI / 2],
     [-16, 224, Math.PI / 2],
   ]) {
     const bg = new THREE.Group();
@@ -715,9 +771,23 @@ export function buildFoliageAndProps(
       shrubSpots.push([sx + (rnd() - 0.5) * 4.5, sz + (rnd() - 0.5) * 3.5, 0.72 + rnd() * 0.4]);
     }
   }
-  const shrubInst = new THREE.InstancedMesh(shrubGeo, makeLeafMat('camphor'), shrubSpots.length);
+  // Understory shrubs framing S02 badminton court, R_mid_cross East Gate rear, and B19 stadium crest
+  for (let z = -22; z <= 34; z += 5.5) shrubSpots.push([18.5 + (rnd() - 0.5) * 1.6, z, 0.78 + rnd() * 0.25]);
+  for (let x = 22; x <= 60; x += 5.5) shrubSpots.push([x, -23.5 + (rnd() - 0.5) * 1.5, 0.76 + rnd() * 0.24]);
+  for (let t = 0.08; t <= 0.90; t += 0.11) {
+    const mx = 116 + (176 - 116) * t;
+    const mz = 68 + (85 - 68) * t;
+    shrubSpots.push([mx, mz - 5.6, 0.80 + rnd() * 0.2]);
+    shrubSpots.push([mx, mz + 5.6, 0.80 + rnd() * 0.2]);
+  }
+  for (let z = -238; z <= -116; z += 8.5) {
+    const sx = 247 + (z + 178) * 0.21;
+    shrubSpots.push([sx, z, 0.95 + rnd() * 0.3]);
+  }
+  const clippedShrubSpots = shrubSpots.filter(([sx, sz]) => signedDistToCampusPoly(sx, sz) <= -2.0);
+  const shrubInst = new THREE.InstancedMesh(shrubGeo, makeLeafMat('camphor'), clippedShrubSpots.length);
   const shrubTint = new THREE.Color();
-  shrubSpots.forEach(([sx, sz, sc], i) => {
+  clippedShrubSpots.forEach(([sx, sz, sc], i) => {
     dummy.position.set(sx, getSurfaceY(sx, sz) - 0.08, sz);
     dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
     dummy.scale.set(sc * 1.15, sc * 0.9, sc * 1.15);
@@ -735,7 +805,7 @@ export function buildFoliageAndProps(
   for (let z = 60; z <= 330; z += 28) {
     mhCoords.push([63.5 + ((z - 175) / 167) * 2.5, z]);
   }
-  for (const [mx, mz] of [[24, 346], [24, 290], [24, 232], [24, 188], [16, 102], [32, 102]]) {
+  for (const [mx, mz] of [[24, 346], [44.2, 290], [3.8, 232], [24, 188], [16, 102], [32, 102]]) {
     mhCoords.push([mx, mz]);
   }
   const mhInst = new THREE.InstancedMesh(
@@ -744,7 +814,16 @@ export function buildFoliageAndProps(
     mhCoords.length
   );
   mhCoords.forEach(([mx, mz], i) => {
-    dummy.position.set(mx, Math.max(getSurfaceY(mx, mz), hf.getHeight(mx, mz) + 0.44) + 0.01, mz);
+    const isRoadMh = i < 10;
+    const my = isRoadMh
+      ? Math.max(
+          getSurfaceY(mx, mz),
+          hf.getHeight(mx, mz) + 0.37,
+          hf.getHeight(mx - 3.6, mz) + 0.37,
+          hf.getHeight(mx + 3.6, mz) + 0.37
+        )
+      : Math.max(getSurfaceY(mx, mz), hf.getHeight(mx, mz) + 0.44);
+    dummy.position.set(mx, my + 0.015, mz);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
@@ -752,7 +831,21 @@ export function buildFoliageAndProps(
   });
   scene.add(mhInst);
 
-  // --- Campus Streetlamps (dual-arm, glowing subtly at dawn/dusk!) ---
+  // --- Shared Soft Radial Light Pool Texture (used by streetlamps & car headlights) ---
+  const lightPoolC = document.createElement('canvas');
+  lightPoolC.width = 128;
+  lightPoolC.height = 128;
+  const lpCtx = lightPoolC.getContext('2d')!;
+  const lpGrad = lpCtx.createRadialGradient(64, 64, 2, 64, 64, 64);
+  lpGrad.addColorStop(0, 'rgba(255, 224, 160, 0.92)');
+  lpGrad.addColorStop(0.35, 'rgba(255, 200, 120, 0.36)');
+  lpGrad.addColorStop(0.75, 'rgba(255, 180, 96, 0.08)');
+  lpGrad.addColorStop(1, 'rgba(255, 170, 80, 0.0)');
+  lpCtx.fillStyle = lpGrad;
+  lpCtx.fillRect(0, 0, 128, 128);
+  const lightPoolTex = new THREE.CanvasTexture(lightPoolC);
+
+  // --- Campus Streetlamps (pedestal base, tapered pole, cantilever arm over road, LED luminaire + dusk pools) ---
   const lampSpots: [number, number, number][] = [];
   for (const r of CAMPUS_ROADS) {
     if (r.kind !== 'campusAsphalt') continue;
@@ -781,12 +874,51 @@ export function buildFoliageAndProps(
     emissiveIntensity: 0,
     roughness: 0.25,
   });
+  const lampPoolMat = new THREE.MeshBasicMaterial({
+    map: lightPoolTex,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -4,
+  });
+  const lampHaloMat = new THREE.MeshBasicMaterial({
+    map: lightPoolTex,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   if (lampSpots.length > 0) {
-    const poleGeo = new THREE.CylinderGeometry(0.08, 0.14, 6.2, 6);
-    poleGeo.translate(0, 3.1, 0);
-    const poleInst = new THREE.InstancedMesh(poleGeo, mats.steelRailing, lampSpots.length);
-    const headGeo = new THREE.BoxGeometry(0.4, 0.16, 1.35);
-    const headInst = new THREE.InstancedMesh(headGeo, lampGlowMat, lampSpots.length);
+    const basePlinth = new THREE.CylinderGeometry(0.18, 0.26, 0.72, 8);
+    basePlinth.translate(0, 0.36, 0);
+    const poleShaft = new THREE.CylinderGeometry(0.065, 0.11, 5.65, 6);
+    poleShaft.translate(0, 3.4, 0);
+    const armHoriz = new THREE.BoxGeometry(1.32, 0.08, 0.08);
+    armHoriz.rotateZ(0.22);
+    armHoriz.translate(0.62, 6.26, 0);
+    const hoodCap = new THREE.BoxGeometry(0.68, 0.10, 0.34);
+    hoodCap.translate(1.22, 6.44, 0);
+    const lampPoleGeo = mergeSimpleGeos([basePlinth, poleShaft, armHoriz, hoodCap]);
+
+    const poleInst = new THREE.InstancedMesh(lampPoleGeo, mats.steelRailing, lampSpots.length);
+    poleInst.castShadow = true;
+    const lensGeo = new THREE.BoxGeometry(0.58, 0.07, 0.26);
+    lensGeo.translate(1.22, 6.37, 0);
+    const headInst = new THREE.InstancedMesh(lensGeo, lampGlowMat, lampSpots.length);
+    const poolGeo = new THREE.PlaneGeometry(11.5, 11.5).rotateX(-Math.PI / 2);
+    poolGeo.translate(1.4, 0.42, 0);
+    const poolInst = new THREE.InstancedMesh(poolGeo, lampPoolMat, lampSpots.length);
+    const haloGeo = mergeSimpleGeos([
+      new THREE.PlaneGeometry(3.2, 3.2),
+      new THREE.PlaneGeometry(3.2, 3.2).rotateY(Math.PI * 0.5),
+    ]);
+    haloGeo.translate(1.22, 6.20, 0);
+    const haloInst = new THREE.InstancedMesh(haloGeo, lampHaloMat, lampSpots.length);
+
     lampSpots.forEach(([lx, lz, ang], i) => {
       const ly = hf.getHeight(lx, lz);
       dummy.position.set(lx, ly, lz);
@@ -794,155 +926,178 @@ export function buildFoliageAndProps(
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
       poleInst.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(lx, ly + 6.15, lz);
-      dummy.updateMatrix();
       headInst.setMatrixAt(i, dummy.matrix);
+      poolInst.setMatrixAt(i, dummy.matrix);
+      haloInst.setMatrixAt(i, dummy.matrix);
     });
-    scene.add(poleInst, headInst);
+    scene.add(poleInst, headInst, poolInst, haloInst);
+
+    // Vertical red-and-white campus streetlamp pole banners (1 draw call, matches real road photo!)
+    const bannerSpots = lampSpots.filter(([lx, lz]) => lx > 50 && lx < 86 && lz > -30 && lz < 320);
+    if (bannerSpots.length > 0) {
+      const bc = document.createElement('canvas');
+      bc.width = 128; bc.height = 256;
+      const bctx = bc.getContext('2d')!;
+      bctx.fillStyle = '#c8312c';
+      bctx.fillRect(0, 0, 128, 256);
+      bctx.fillStyle = '#f5f2ea';
+      bctx.fillRect(10, 10, 108, 120);
+      bctx.fillStyle = '#c8312c';
+      bctx.font = 'bold 28px "Noto Sans SC", sans-serif';
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      bctx.fillText('修己', 64, 52);
+      bctx.fillText('明志', 64, 92);
+      bctx.fillStyle = '#f8e6be';
+      bctx.fillText('精艺', 64, 174);
+      bctx.fillText('济用', 64, 214);
+      const bTex = new THREE.CanvasTexture(bc);
+      bTex.colorSpace = THREE.SRGBColorSpace;
+      bTex.anisotropy = aniso;
+      const flagGeo = new THREE.PlaneGeometry(0.56, 1.32);
+      flagGeo.translate(0.38, 3.65, 0);
+      const flagMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.72, side: THREE.DoubleSide });
+      const bannerInst = new THREE.InstancedMesh(flagGeo, flagMat, bannerSpots.length * 2);
+      bannerSpots.forEach(([lx, lz, ang], i) => {
+        const ly = hf.getHeight(lx, lz);
+        for (const side of [0, 1]) {
+          dummy.position.set(lx, ly, lz);
+          dummy.rotation.set(0, ang + (side === 1 ? Math.PI : 0), 0);
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          bannerInst.setMatrixAt(i * 2 + side, dummy.matrix);
+        }
+      });
+      scene.add(bannerInst);
+    }
   }
 
-  // --- Parked & Moving Cars (sleek automotive paint + dark cabin glass & wheel detail, 2 draw calls) ---
-  const carColors = [0xd4d8dc, 0x262e38, 0x762626, 0x35485a, 0x909aa4, 0xe0dbd2];
-  const carLower = new THREE.BoxGeometry(1.86, 0.56, 4.32);
-  carLower.translate(0, 0.52, 0);
-  const carRoof = new THREE.BoxGeometry(1.58, 0.14, 1.98);
-  carRoof.translate(0, 1.28, -0.18);
-  const carBodyGeo = mergeSimpleGeos([carLower, carRoof]);
-
-  const glassBand = new THREE.BoxGeometry(1.62, 0.44, 2.28);
-  glassBand.translate(0, 1.00, -0.15);
-  const wheelGeos: THREE.BufferGeometry[] = [];
-  for (const [wx, wz] of [[-0.86, 1.32], [0.86, 1.32], [-0.86, -1.32], [0.86, -1.32]]) {
-    const wg = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 10);
-    wg.rotateZ(Math.PI / 2);
-    wg.translate(wx, 0.32, wz);
-    wheelGeos.push(wg);
+  // 4 Curated Hero Warm PointLights (active ONLY at dawn/dusk for authentic wet-granite & railing highlights)
+  const heroNightLights: THREE.PointLight[] = [];
+  for (const [hx, hz, dist] of [
+    [24, 338, 42],
+    [24, 294, 40],
+    [24.5, 192, 46],
+    [-18, 42, 38],
+  ]) {
+    const pl = new THREE.PointLight(0xffcb82, 0, dist, 2);
+    pl.position.set(hx, getSurfaceY(hx, hz) + 6.8, hz);
+    scene.add(pl);
+    heroNightLights.push(pl);
   }
-  const carTrimGeo = mergeSimpleGeos([glassBand, ...wheelGeos]);
 
-  const carBodyMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    roughness: 0.24,
-    metalness: 0.68,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 1.55,
-  });
-  const carTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x161c24,
-    roughness: 0.18,
-    metalness: 0.72,
-    envMapIntensity: 1.65,
-  });
-
-  const parkInst = new THREE.InstancedMesh(carBodyGeo, carBodyMat, 18);
-  const parkTrim = new THREE.InstancedMesh(carTrimGeo, carTrimMat, 18);
-  parkInst.castShadow = true;
-  parkTrim.castShadow = true;
-  const col = new THREE.Color();
-  for (let i = 0; i < 18; i++) {
-    const row = i < 10 ? 0 : 1;
-    const idx = i < 10 ? i : i - 10;
-    const cx = 98 + idx * 4.6;
-    const cz = 327 + row * 10.5;
-    dummy.position.set(cx, hf.getHeight(cx, cz), cz);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(1);
-    dummy.updateMatrix();
-    parkInst.setMatrixAt(i, dummy.matrix);
-    parkTrim.setMatrixAt(i, dummy.matrix);
-    col.setHex(carColors[i % carColors.length]);
-    parkInst.setColorAt(i, col);
+  // --- Parked & Moving Vehicles (beveled Sedans & SUVs with alloy rims, mirrors, grilles, LED optics & license plates) ---
+  // Grounded parked vehicles aligned exactly centered inside PK_SE (P1) and P3_park stalls!
+  const parkedSpots: [number, number, number][] = [];
+  // PK_SE: x=122, z=332, w=62, d=24; stall dividers start at -26.04 step 4.6 -> centers at 98.26 + col*4.6
+  for (let colIdx = 0; colIdx < 11; colIdx++) {
+    const cx = 122 - 26.04 + 2.3 + colIdx * 4.6;
+    if (colIdx !== 4 && colIdx !== 8) parkedSpots.push([cx, 332 - 5.76, 0]);
+    if (colIdx < 9 && colIdx !== 2 && colIdx !== 6) parkedSpots.push([cx, 332 + 5.76, Math.PI]);
   }
-  if (parkInst.instanceColor) parkInst.instanceColor.needsUpdate = true;
-  scene.add(parkInst, parkTrim);
+  // P3_park: x=122, z=189, w=54, d=24; stall dividers start at -22.68 step 4.6 -> centers at 101.62 + col*4.6
+  for (let colIdx = 0; colIdx < 9; colIdx++) {
+    const cx = 122 - 22.68 + 2.3 + colIdx * 4.6;
+    if (colIdx % 2 === 0 || colIdx === 3) parkedSpots.push([cx, 189 - 5.76, 0]);
+    if (colIdx === 1 || colIdx === 4 || colIdx === 5 || colIdx === 7) parkedSpots.push([cx, 189 + 5.76, Math.PI]);
+  }
 
-  // --- Distant Animated Traffic on 正舟路 G319 (west edge) & 武陵大道 S203 (east edge) ---
-  const trafficPaths: [number, number][][] = [
-    [[-108, -360], [-106, -120], [-110, 45], [-162, 118], [-255, 200]],
-    [[310, -340], [260, -100], [220, 120], [180, 360]],
+  // Off-campus highway traffic removed per user request (keeping campus-internal parked vehicles intact)
+  const trafficPaths: [number, number][][] = [];
+  const carRig = buildCampusVehicles(
+    scene,
+    parkedSpots,
+    trafficPaths,
+    getSurfaceY,
+    (x, z) => hf.getHeight(x, z),
+    lightPoolTex,
+    rnd
+  );
+
+  // --- Articulated Walking Campus Students (sculpted head+neck+hair/ponytail, backpack, swinging sleeved arms, legs+sneakers) ---
+  const walkPaths: [number, number][][] = [
+    [[4.6, 326], [4.6, 240], [8.5, 194]],           // 博雅广场 west walkway
+    [[43.4, 206], [43.4, 242], [43.4, 322]],        // 博雅广场 east walkway
+    [[58.5, 318], [58.5, 220], [58.2, 118]],        // R_east_spine west sidewalk
+    [[6, 102], [24, 96], [42, 102]],                // P01 Library forecourt
+    [[-16, 48], [16, 51], [54, 54]],                // R_mid_cross past canteen
+    [[-46, 56], [-18, 56], [-10, 46]],              // Canteen south apron
+    [[11, 128.1], [24.5, 128.1], [38, 128.1]],      // Library north colonnade passing China Post & Telecom
   ];
-  const movingCars: MovingCar[] = [];
-  const trafficInst = new THREE.InstancedMesh(carBodyGeo, carBodyMat, 10);
-  for (let i = 0; i < 10; i++) {
-    movingCars.push({
-      meshIdx: i,
-      pathIdx: i % 2,
-      t: (i * 0.19) % 1,
-      speed: 0.022 + rnd() * 0.014,
-      dir: i % 4 < 2 ? 1 : -1,
-    });
-    col.setHex(carColors[(i + 2) % carColors.length]);
-    trafficInst.setColorAt(i, col);
-  }
-  if (trafficInst.instanceColor) trafficInst.instanceColor.needsUpdate = true;
-  scene.add(trafficInst);
-
-  // --- Circling Distant Canyon Birds (subtle atmospheric life over Qianjiang Gorge) ---
-  const birdGeo = new THREE.BufferGeometry();
-  birdGeo.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute([
-      -1.2, 0, 0.2, 0, 0.18, -0.35, 0, 0, 0.25,
-      1.2, 0, 0.2, 0, 0, 0.25, 0, 0.18, -0.35,
-    ], 3)
+  const studentRig = buildCampusStudents(
+    scene,
+    walkPaths,
+    getSurfaceY,
+    (x, z) => hf.getHeight(x, z),
+    rnd
   );
-  birdGeo.computeVertexNormals();
-  const birdInst = new THREE.InstancedMesh(
-    birdGeo,
-    new THREE.MeshBasicMaterial({ color: 0x1f252b, side: THREE.DoubleSide }),
-    12
-  );
-  scene.add(birdInst);
 
-  const samplePoly = (pts: [number, number][], u: number): [number, number, number] => {
-    const f = Math.max(0, Math.min(0.9999, u)) * (pts.length - 1);
-    const i = Math.floor(f);
-    const frac = f - i;
-    const x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * frac;
-    const z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * frac;
-    const ang = Math.atan2(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-    return [x, z, ang];
-  };
+  // --- Animated Training Quadcopter Drones above S04 & PK_NE ---
+  const droneBodyGeo = mergeSimpleGeos([
+    new THREE.BoxGeometry(0.42, 0.12, 0.55),
+    new THREE.BoxGeometry(1.15, 0.05, 0.06).rotateY(Math.PI * 0.25),
+    new THREE.BoxGeometry(1.15, 0.05, 0.06).rotateY(-Math.PI * 0.25),
+  ]);
+  const droneLedGeo = new THREE.SphereGeometry(0.06, 6, 6);
+  const droneLedMat = new THREE.MeshStandardMaterial({
+    color: 0x22ff88,
+    emissive: 0x22ff88,
+    emissiveIntensity: 1.6,
+    roughness: 0.2,
+  });
+  const droneCenters: [number, number, number, number][] = [
+    [91, -187, 13.5, 11],   // S04 无人机训练场
+    [122, -286, 15.0, 14],  // PK_NE 陀螺无人机训练基地
+  ];
+  const droneInst = new THREE.InstancedMesh(
+    droneBodyGeo,
+    new THREE.MeshStandardMaterial({ color: 0x22272e, roughness: 0.35, metalness: 0.6 }),
+    droneCenters.length
+  );
+  const droneLedInst = new THREE.InstancedMesh(droneLedGeo, droneLedMat, droneCenters.length);
+  scene.add(droneInst, droneLedInst);
 
   const update = (timeSec: number, dt: number) => {
     windUniform.value = timeSec;
 
-    // Update distant vehicles along G319 & S203
-    for (const c of movingCars) {
-      c.t = (c.t + c.speed * c.dir * dt + 1) % 1;
-      const [x, z, ang] = samplePoly(trafficPaths[c.pathIdx], c.t);
-      const laneOff = c.dir > 0 ? 3.2 : -3.2;
-      const lx = x + Math.cos(ang) * laneOff;
-      const lz = z - Math.sin(ang) * laneOff;
-      dummy.position.set(lx, hf.getHeight(lx, lz) + 0.12, lz);
-      dummy.rotation.set(0, ang + (c.dir < 0 ? Math.PI : 0), 0);
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      trafficInst.setMatrixAt(c.meshIdx, dummy.matrix);
-    }
-    trafficInst.instanceMatrix.needsUpdate = true;
+    // Update campus vehicles and articulated walking college students
+    carRig.updateTraffic(timeSec, dt);
+    studentRig.updateWalkers(timeSec, dt);
 
-    // Circling hawks over Qianjiang Urban Canyon
-    for (let i = 0; i < 12; i++) {
-      const a = timeSec * (0.14 + (i % 3) * 0.03) + i * 0.55;
-      const r = 85 + (i % 4) * 28;
-      const bx = -260 + Math.cos(a) * r;
-      const bz = 100 + Math.sin(a) * r * 1.4;
-      const by = 45 + (i % 5) * 14 + Math.sin(timeSec * 0.8 + i) * 3;
-      dummy.position.set(bx, by, bz);
-      dummy.rotation.set(0, -a, Math.sin(timeSec * 5.2 + i) * 0.18);
-      dummy.scale.setScalar(1.3 + (i % 2) * 0.35);
+    // Update animated training quadcopters flying gentle figure-8s
+    const blink = Math.sin(timeSec * 8.0) > 0.25 ? 2.4 : 0.4;
+    droneLedMat.emissiveIntensity = blink;
+    droneCenters.forEach(([cx, cz, hOff, radius], i) => {
+      const a = timeSec * (0.42 + i * 0.11) + i * 2.1;
+      const dx = cx + Math.sin(a) * radius;
+      const dz = cz + Math.sin(a * 2.0) * radius * 0.55;
+      const dy = getSurfaceY(cx, cz) + hOff + Math.sin(timeSec * 1.4 + i) * 0.8;
+      dummy.position.set(dx, dy, dz);
+      dummy.rotation.set(Math.sin(a * 2.0) * 0.10, a, Math.cos(a) * 0.08);
+      dummy.scale.setScalar(1.35);
       dummy.updateMatrix();
-      birdInst.setMatrixAt(i, dummy.matrix);
-    }
-    birdInst.instanceMatrix.needsUpdate = true;
+      droneInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(dx, dy - 0.09, dz);
+      dummy.updateMatrix();
+      droneLedInst.setMatrixAt(i, dummy.matrix);
+    });
+    droneInst.instanceMatrix.needsUpdate = true;
+    droneLedInst.instanceMatrix.needsUpdate = true;
   };
 
   return {
     update,
     setNightFactor: (n: number) => {
-      lampGlowMat.emissiveIntensity = n * 2.2;
+      lampGlowMat.emissiveIntensity = n * 2.5;
+      const k = Math.max(0, (n - 0.12) / 0.88);
+      lampPoolMat.opacity = k * 0.44;
+      lampHaloMat.opacity = k * 0.56;
+      carRig.headMat.emissiveIntensity = 0.28 + k * 2.6;
+      carRig.tailMat.emissiveIntensity = 0.34 + k * 2.4;
+      carRig.beamMat.opacity = k * 0.34;
+      for (const pl of heroNightLights) {
+        pl.intensity = k * 42.0;
+      }
     },
   };
 }

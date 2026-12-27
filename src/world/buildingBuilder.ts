@@ -4,14 +4,12 @@ import { CampusHeightfield } from '../core/heightfield';
 import {
   BuildingDef,
   CAMPUS_BUILDINGS,
-  CITY_BUILDINGS,
   MAIN_GATE,
   SECONDARY_GATES,
 } from '../data/campusData';
 import { PbrMaterialSet } from '../materials/pbrLibrary';
 import {
   createFloatingTextSign,
-  createGateMonumentTexture,
   createHotelRoofSign,
   createRedBanner,
 } from '../materials/signage';
@@ -229,18 +227,120 @@ function buildLibrary(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, anis
   upperCore.receiveShadow = true;
   g.add(upperCore);
 
-  // Recessed 1F open colonnade core & white structural perimeter columns
-  const recCore = new THREE.Mesh(new THREE.BoxGeometry(w - 5.2, colH, d - 5.2), libGlassMat);
+  // Solid raised pale-granite colonnade apron (prevents terrain grass from poking through 1F floor!)
+  const apronMat = new THREE.MeshStandardMaterial({ color: 0xc2c5c4, roughness: 0.84, metalness: 0.02 });
+  const colonnadeApron = new THREE.Mesh(new THREE.BoxGeometry(w + 2.4, 0.36, d + 8.4), apronMat);
+  colonnadeApron.position.set(0, -0.02, 0);
+  colonnadeApron.receiveShadow = true;
+  g.add(colonnadeApron);
+
+  // Bright white-mullion 1F glass lobby wall (matching video k14_lib_lobby!)
+  const lobC = document.createElement('canvas');
+  lobC.width = 512; lobC.height = 192;
+  const lbctx = lobC.getContext('2d')!;
+  const lbg = lbctx.createLinearGradient(0, 0, 0, 192);
+  lbg.addColorStop(0, '#cfd8d4');
+  lbg.addColorStop(0.55, '#9fb2ac');
+  lbg.addColorStop(1, '#7c8d87');
+  lbctx.fillStyle = lbg;
+  lbctx.fillRect(0, 0, 512, 192);
+  // soft vertical interior blinds sheen
+  for (let x = 0; x < 512; x += 12) {
+    lbctx.fillStyle = (x / 12) % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(60,72,68,0.10)';
+    lbctx.fillRect(x, 0, 6, 192);
+  }
+  lbctx.strokeStyle = '#eef0ee';
+  lbctx.lineWidth = 6;
+  for (let x = 0; x <= 512; x += 64) {
+    lbctx.beginPath(); lbctx.moveTo(x, 0); lbctx.lineTo(x, 192); lbctx.stroke();
+  }
+  lbctx.beginPath(); lbctx.moveTo(0, 62); lbctx.lineTo(512, 62); lbctx.stroke();
+  lbctx.beginPath(); lbctx.moveTo(0, 188); lbctx.lineTo(512, 188); lbctx.stroke();
+  const lobTex = new THREE.CanvasTexture(lobC);
+  lobTex.wrapS = THREE.RepeatWrapping;
+  lobTex.repeat.set(3, 1);
+  lobTex.colorSpace = THREE.SRGBColorSpace;
+  lobTex.anisotropy = aniso;
+  const lobGlassMat = new THREE.MeshStandardMaterial({ map: lobTex, roughness: 0.28, metalness: 0.22 });
+
+  // Coffered white suspended ceiling grid texture for 1F colonnade soffit (video k13_colonnade!)
+  const ceilC = document.createElement('canvas');
+  ceilC.width = 256; ceilC.height = 128;
+  const cctx2 = ceilC.getContext('2d')!;
+  cctx2.fillStyle = '#dde0de';
+  cctx2.fillRect(0, 0, 256, 128);
+  cctx2.strokeStyle = '#484c50';
+  cctx2.lineWidth = 3;
+  for (let x = 0; x <= 256; x += 32) { cctx2.beginPath(); cctx2.moveTo(x, 0); cctx2.lineTo(x, 128); cctx2.stroke(); }
+  for (let y = 0; y <= 128; y += 32) { cctx2.beginPath(); cctx2.moveTo(0, y); cctx2.lineTo(256, y); cctx2.stroke(); }
+  const ceilTex = new THREE.CanvasTexture(ceilC);
+  ceilTex.wrapS = ceilTex.wrapT = THREE.RepeatWrapping;
+  ceilTex.repeat.set(8, 2);
+  ceilTex.colorSpace = THREE.SRGBColorSpace;
+  const ceilMat = new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 0.72, side: THREE.DoubleSide });
+
+  // Recessed 1F open colonnade core, heavy matte-grey concrete piers, globe wall sconces & coffered soffit
+  const pierMat = new THREE.MeshStandardMaterial({ color: 0x8d9194, roughness: 0.80, metalness: 0.04 });
+  const sconceGlobeMat = new THREE.MeshStandardMaterial({
+    color: 0xf4dca8, emissive: 0xffc870, emissiveIntensity: 0.32, roughness: 0.35,
+  });
+  mats.windowGlowMats.push(sconceGlobeMat);
+  const recCore = new THREE.Mesh(new THREE.BoxGeometry(w - 5.2, colH, d - 5.6), lobGlassMat);
   recCore.position.y = colH * 0.5;
   g.add(recCore);
-  for (let x = -w * 0.5 + 1.2; x <= w * 0.5 - 1.2; x += 6.0) {
-    if (Math.abs(x) < 8.5) continue;
+
+  for (const side of [-1, 1]) {
+    const soffit = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.4, 3.8).rotateX(Math.PI / 2), ceilMat);
+    soffit.position.set(0, colH - 0.04, side * (d * 0.5 - 1.3));
+    g.add(soffit);
+  }
+  // Translucent polycarbonate rain-drip eave projecting past 2F slab on South colonnade (video k13!)
+  const dripMat = new THREE.MeshStandardMaterial({
+    color: 0xdce4ea, transparent: true, opacity: 0.42, roughness: 0.25, metalness: 0.15, side: THREE.DoubleSide,
+  });
+  const rainEave = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.6, 1.35).rotateX(-Math.PI * 0.5 + 0.14), dripMat);
+  rainEave.position.set(0, colH + 0.16, d * 0.5 + 0.58);
+  g.add(rainEave);
+
+  for (let x = -w * 0.5 + 1.4; x <= w * 0.5 - 1.4; x += 6.2) {
+    if (Math.abs(x) < 8.4) continue;
     for (const side of [-1, 1]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.62, colH, 0.62), mats.whiteCornice);
-      col.position.set(x, colH * 0.5, side * (d * 0.5 - 0.8));
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.92, colH, 0.92), pierMat);
+      col.position.set(x, colH * 0.5, side * (d * 0.5 - 0.85));
       col.castShadow = true;
+      col.receiveShadow = true;
       g.add(col);
+      // Warm amber globe wall sconce mounted on both south & north colonnade piers (video k13/k14 & p_03m58s!)
+      const scGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), sconceGlobeMat);
+      scGlobe.position.set(x, 2.55, side * (d * 0.5 - 0.28));
+      const scBracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.18), mats.blackIronFence);
+      scBracket.position.set(x, 2.40, side * (d * 0.5 - 0.36));
+      g.add(scGlobe, scBracket);
     }
+  }
+
+  // Linear perforated drainage strip across north granite apron (video p_03m54s & user photo!)
+  {
+    const drC = document.createElement('canvas');
+    drC.width = 256; drC.height = 32;
+    const dctx = drC.getContext('2d')!;
+    dctx.fillStyle = '#73706a';
+    dctx.fillRect(0, 0, 256, 32);
+    dctx.fillStyle = '#2a2d30';
+    for (let dx = 16; dx < 256; dx += 32) {
+      dctx.beginPath(); dctx.arc(dx, 10, 3.2, 0, Math.PI * 2); dctx.fill();
+      dctx.beginPath(); dctx.arc(dx, 22, 3.2, 0, Math.PI * 2); dctx.fill();
+    }
+    const drTex = new THREE.CanvasTexture(drC);
+    drTex.wrapS = THREE.RepeatWrapping; drTex.repeat.set(22, 1);
+    drTex.colorSpace = THREE.SRGBColorSpace;
+    const drainStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(w + 1.0, 0.56).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ map: drTex, roughness: 0.78, metalness: 0.25 })
+    );
+    drainStrip.position.set(0, 0.172, -d * 0.5 + 0.85);
+    drainStrip.receiveShadow = true;
+    g.add(drainStrip);
   }
 
   // Dense vertical white/silver aluminum brise-soleil louvers across ALL 4 faces (NO maroon stripes!)
@@ -273,10 +373,22 @@ function buildLibrary(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, anis
   }
 
   // --- Signature Central Entrance Portico, Wide Black LED Display Screen & Grand Staircase (BOTH N & S faces!) ---
-  const bannerMat = new THREE.MeshStandardMaterial({
-    map: loadPhotoTex('./textures/lib_door_banner.jpg', aniso),
-    roughness: 0.45,
-  });
+  const lsc = document.createElement('canvas');
+  lsc.width = 1024; lsc.height = 160;
+  const lsctx = lsc.getContext('2d')!;
+  lsctx.fillStyle = '#e8ebe9';
+  lsctx.fillRect(0, 0, 1024, 160);
+  lsctx.fillStyle = '#1f2328';
+  lsctx.font = 'bold 82px "STKaiti", "KaiTi", "Noto Serif SC", serif';
+  lsctx.textAlign = 'center'; lsctx.textBaseline = 'middle';
+  lsctx.fillText('黔 江 图 书 馆', 512, 64);
+  lsctx.font = 'bold 28px "Noto Sans SC", sans-serif';
+  lsctx.fillStyle = '#363c42';
+  lsctx.fillText('QIANJIANG   LIBRARY', 512, 128);
+  const libSignTex = new THREE.CanvasTexture(lsc);
+  libSignTex.colorSpace = THREE.SRGBColorSpace;
+  libSignTex.anisotropy = aniso;
+  const bannerMat = new THREE.MeshStandardMaterial({ map: libSignTex, roughness: 0.45 });
 
   const ledScreenMat = new THREE.MeshPhysicalMaterial({
     color: 0x121d28,
@@ -290,9 +402,14 @@ function buildLibrary(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, anis
   // Helper to build the iconic white-framed portico + black LED screen + wide grey stairs on each front (side: -1 North, +1 South)
   const buildLibPortal = (side: -1 | 1) => {
     const faceZ = side * (d * 0.5);
-    // White monumental portico surround frame
     const frameW = 15.2;
     const frameH = 10.6;
+    const floorY = 0.16;
+    const landD = 4.6;
+    const landOuterZ = faceZ + side * landD; // ±31.1
+    const stairBotZ = faceZ + side * (landD + 6.6); // ±37.7
+
+    // Monumental 2F white portico frame (raised strictly above colH = 3.8m so 1F stays open on East/West!)
     const fTop = new THREE.Mesh(new THREE.BoxGeometry(frameW, 1.35, 2.2), finMat);
     fTop.position.set(0, frameH - 0.5, faceZ + side * 0.85);
     g.add(fTop);
@@ -305,50 +422,693 @@ function buildLibrary(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, anis
       g.add(soffitBar);
     }
     for (const sx of [-1, 1]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, frameH, 2.2), finMat);
-      pier.position.set(sx * (frameW * 0.5 - 0.7), frameH * 0.5, faceZ + side * 0.85);
-      pier.castShadow = true;
-      g.add(pier);
+      const upperPier = new THREE.Mesh(new THREE.BoxGeometry(1.4, frameH - colH, 2.2), finMat);
+      upperPier.position.set(sx * (frameW * 0.5 - 0.7), colH + (frameH - colH) * 0.5, faceZ + side * 0.85);
+      upperPier.castShadow = true;
+      // Corner concrete pier supporting the 2F entrance landing deck (leaves East/West under-stair access wide open!)
+      const cornerCol = new THREE.Mesh(new THREE.BoxGeometry(0.92, colH, 0.92), pierMat);
+      cornerCol.position.set(sx * (frameW * 0.5 - 0.55), colH * 0.5, faceZ + side * (landD - 0.45));
+      cornerCol.castShadow = true; cornerCol.receiveShadow = true;
+      const scGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), sconceGlobeMat);
+      scGlobe.position.set(sx * (frameW * 0.5 - 0.55), 2.55, faceZ + side * (landD + 0.08));
+      const scBracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.18), mats.blackIronFence);
+      scBracket.position.set(sx * (frameW * 0.5 - 0.55), 2.40, faceZ + side * (landD + 0.01));
+      g.add(upperPier, cornerCol, scGlobe, scBracket);
     }
-    // Dark recessed lobby glass & crisp white 黔江图书馆 lintel banner inside portico
-    const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(frameW - 2.8, 8.8), mats.glassCurtain);
-    backGlass.position.set(0, 4.9, faceZ + side * 0.14);
-    if (side === -1) backGlass.rotation.y = Math.PI;
-    g.add(backGlass);
-    const doorBan = new THREE.Mesh(new THREE.PlaneGeometry(frameW - 2.8, 1.9), bannerMat);
-    doorBan.position.set(0, 4.4, faceZ + side * 0.22);
-    if (side === -1) doorBan.rotation.y = Math.PI;
-    g.add(doorBan);
-    const entryDoors = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.8, 0.25), mats.blackIronFence);
-    entryDoors.position.set(0, 2.1, faceZ + side * 0.22);
-    g.add(entryDoors);
 
-    // Wide framed black outdoor LED display screen mounted directly above the portico!
-    const ledFrame = new THREE.Mesh(new THREE.BoxGeometry(15.6, 7.6, 1.3), finMat);
-    ledFrame.position.set(0, 14.3, faceZ + side * 1.15);
+    // 2F Entrance Landing Platform + white coffered under-soffit
+    const landSlab = new THREE.Mesh(new THREE.BoxGeometry(frameW, 0.38, landD + 0.4), pierMat);
+    landSlab.position.set(0, colH - 0.18, faceZ + side * (landD * 0.5));
+    landSlab.castShadow = true; landSlab.receiveShadow = true;
+    const landTop = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.08, 0.08, landD + 0.44), apronMat);
+    landTop.position.set(0, colH + 0.02, faceZ + side * (landD * 0.5));
+    landTop.receiveShadow = true;
+    const landSoffit = new THREE.Mesh(new THREE.PlaneGeometry(frameW - 0.2, landD + 0.2).rotateX(Math.PI / 2), ceilMat);
+    landSoffit.position.set(0, colH - 0.38, faceZ + side * (landD * 0.5));
+    g.add(landSlab, landTop, landSoffit);
+
+    // 2F Recessed Library Main Entrance Glass Wall, Double Doors & 黔江图书馆 Sign (BOTH South & North!)
+    const upperGlass = new THREE.Mesh(new THREE.PlaneGeometry(frameW - 2.8, 5.55), lobGlassMat);
+    upperGlass.position.set(0, colH + 2.85, faceZ + side * 0.14);
+    if (side === -1) upperGlass.rotation.y = Math.PI;
+    g.add(upperGlass);
+    const entryDoors2F = new THREE.Mesh(
+      new THREE.BoxGeometry(5.8, 2.85, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x263138, roughness: 0.24, metalness: 0.48 })
+    );
+    entryDoors2F.position.set(0, colH + 1.44, faceZ + side * 0.22);
+    const doorBan = new THREE.Mesh(new THREE.PlaneGeometry(frameW - 2.8, 1.72), bannerMat);
+    doorBan.position.set(0, colH + 3.92, faceZ + side * 0.26);
+    if (side === -1) doorBan.rotation.y = Math.PI;
+    g.add(entryDoors2F, doorBan);
+
+    // Monumental Straight Exterior Concrete Grand Staircase (1F plaza y=0.16 -> 2F landing y=3.80!)
+    const stairW = 14.0;
+    const steps = 18;
+    const yTop = colH + 0.02;
+    const yBot = floorY;
+    const run = Math.abs(stairBotZ - landOuterZ);
+    const rise = yTop - yBot;
+    const sLen = Math.hypot(run, rise);
+    const sAng = Math.atan2(rise, run);
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      const sy = yBot + 0.09 + t * (rise - 0.14);
+      const sz = stairBotZ + (landOuterZ - stairBotZ) * t;
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(stairW, 0.22, 0.44), mats.curbStone);
+      tread.position.set(0, sy, sz);
+      tread.receiveShadow = true; tread.castShadow = true;
+      g.add(tread);
+    }
+    // Sloped concrete structural underside soffit + side cheek walls (keeps tall under-stair space OPEN!)
+    const midZ = (stairBotZ + landOuterZ) * 0.5;
+    const midY = (yBot + yTop) * 0.5;
+    const soffitSlab = new THREE.Mesh(new THREE.BoxGeometry(stairW + 0.28, 0.34, sLen + 0.18), pierMat);
+    soffitSlab.position.set(0, midY - 0.20, midZ);
+    soffitSlab.rotation.x = side > 0 ? sAng : -sAng;
+    soffitSlab.castShadow = true; soffitSlab.receiveShadow = true;
+    g.add(soffitSlab);
+
+    for (const sx of [-1, 1]) {
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, sLen + 0.15), pierMat);
+      cheek.position.set(sx * (stairW * 0.5 + 0.08), midY + 0.10, midZ);
+      cheek.rotation.x = side > 0 ? sAng : -sAng;
+      cheek.castShadow = true;
+      // Mid-span concrete support column keeping under-stair colonnade open
+      const supCol = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.95, 0.42), pierMat);
+      supCol.position.set(sx * (stairW * 0.5 - 0.35), 1.05, faceZ + side * (landD + 3.1));
+      supCol.castShadow = true;
+      // Low triangular-toe knee plinth strictly under bottommost 1.4m where headroom < 1.1m
+      const toeWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.68, 1.5), pierMat);
+      toeWall.position.set(sx * (stairW * 0.5 - 0.25), floorY + 0.30, stairBotZ - side * 0.85);
+      g.add(cheek, supCol, toeWall);
+    }
+    // 4 brushed stainless-steel tubular handrails + balusters along the grand staircase
+    for (const rx of [-6.95, -2.35, 2.35, 6.95]) {
+      const hRail = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, sLen + 0.25, 6), mats.steelRailing);
+      hRail.position.set(rx, midY + 0.94, midZ);
+      hRail.rotation.x = Math.PI * 0.5 + (side > 0 ? sAng : -sAng);
+      g.add(hRail);
+      for (const bt of [0.02, 0.34, 0.67, 0.98]) {
+        const pz = stairBotZ + (landOuterZ - stairBotZ) * bt;
+        const py = yBot + rise * bt;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.96, 6), mats.steelRailing);
+        post.position.set(rx, py + 0.48, pz);
+        g.add(post);
+      }
+    }
+
+    // Solid granite apron strictly under each grand staircase foot & under-stair hall so terrain grass never peeks through
+    const stairPad = new THREE.Mesh(new THREE.BoxGeometry(frameW + 1.2, 0.36, 8.6), apronMat);
+    stairPad.position.set(0, -0.02, faceZ + side * (landD + 3.4));
+    stairPad.receiveShadow = true;
+    g.add(stairPad);
+
+    // --- 1F UNDER-STAIR / UNDER-LANDING SPACE ---
+    if (side === 1) {
+      // South 1F under-stair colonnade: clean white-mullion glass lobby + brown double door (video 02:30-02:34)
+      const sWallZ = faceZ - 1.6;
+      const backLob = new THREE.Mesh(new THREE.PlaneGeometry(frameW - 1.8, colH - 0.38), lobGlassMat);
+      backLob.position.set(0, floorY + (colH - 0.54) * 0.5, sWallZ);
+      const sDoor = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 2.4, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.62 })
+      );
+      sDoor.position.set(0, floorY + 1.2, sWallZ + 0.08);
+      g.add(backLob, sDoor);
+    } else {
+      // North 1F UNDER-STAIR HALL (exact 邮政快递 label 24.5,125 & video p_04m04s..p_04m10s!):
+      // TWO REAL WALK-IN 3D INTERIOR ROOMS physically INSIDE underneath the 2F Landing (-26.5..-31.1)
+      // AND the sloped 1F->2F Grand Staircase (-31.1..-33.0), with BOTH storefronts FACING SOUTH (+Z)
+      // opening onto the covered north colonnade walkway (z = -23.7 .. -27.2)!
+      const frontZ = faceZ - 0.70; // -27.20 (world z=125.8, covered colonnade walkway south of this!)
+      const backZ = -32.60;        // world z=120.4 (5.40m deep real interior under landing + sloped stair!)
+      const roomD = frontZ - backZ; // 5.40m
+      const midRoomZ = (frontZ + backZ) * 0.5; // -29.90
+      const landBackZ = landOuterZ; // -31.10 (where flat soffit transitions to sloped stair soffit)
+      const flatCeilY = colH - 0.44; // 3.36 (strictly below landSoffit bottom 3.42)
+      const backTopY = 2.52;         // strictly below soffitSlab underside (2.593) at z=-32.60 — zero dark clip seam!
+      const tileY = floorY + 0.016;  // 0.176
+      const wallT = 0.22;
+      const roomW = 6.08;
+      const svcX = -3.12;  // WEST half (LEFT when looking North into the south-facing doors, matches p_04m06s!)
+      const postX = 3.12;  // EAST half (RIGHT when looking North, daylight window on East +X wall!)
+
+      // Bright interior materials (subtle self-bounce emissive so sheltered rooms stay crisp without extra PointLights!)
+      const intWallWhite = new THREE.MeshStandardMaterial({
+        color: 0xeaf0ec, emissive: 0xdce6e0, emissiveIntensity: 0.26, roughness: 0.72,
+      });
+      const intWallMint = new THREE.MeshStandardMaterial({
+        color: 0xd8ebe5, emissive: 0xbedcd2, emissiveIntensity: 0.24, roughness: 0.72,
+      });
+      const intWallExt = pierMat;
+      const tileC = document.createElement('canvas');
+      tileC.width = 256; tileC.height = 256;
+      const tfctx = tileC.getContext('2d')!;
+      tfctx.fillStyle = '#dde1de'; tfctx.fillRect(0, 0, 256, 256);
+      tfctx.strokeStyle = 'rgba(130,136,132,0.45)'; tfctx.lineWidth = 3;
+      for (let i = 0; i <= 256; i += 64) {
+        tfctx.beginPath(); tfctx.moveTo(i, 0); tfctx.lineTo(i, 256); tfctx.stroke();
+        tfctx.beginPath(); tfctx.moveTo(0, i); tfctx.lineTo(256, i); tfctx.stroke();
+      }
+      const tileTex = new THREE.CanvasTexture(tileC);
+      tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
+      tileTex.repeat.set(3, 3);
+      tileTex.colorSpace = THREE.SRGBColorSpace;
+      const intFloorMat = new THREE.MeshStandardMaterial({
+        map: tileTex, emissive: 0xcbd2ce, emissiveIntensity: 0.16, roughness: 0.34, metalness: 0.05,
+      });
+      const ledPanelMat = new THREE.MeshBasicMaterial({ color: 0xfcfffd });
+      const intCeilMat = new THREE.MeshStandardMaterial({
+        map: ceilTex, emissive: 0xdde6e2, emissiveIntensity: 0.22, roughness: 0.65, side: THREE.DoubleSide,
+      });
+      const alumMat = new THREE.MeshStandardMaterial({ color: 0xcad0d4, roughness: 0.32, metalness: 0.58 });
+      const clearGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd8eef2, transparent: true, opacity: 0.16, roughness: 0.08, metalness: 0.15, side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const woodDoorMat = new THREE.MeshStandardMaterial({ color: 0x5d3528, roughness: 0.55 });
+      const deskWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe6e8e4, emissive: 0xcad0cc, emissiveIntensity: 0.12, roughness: 0.52 });
+      const darkScreenMat = new THREE.MeshStandardMaterial({ color: 0x1e262e, roughness: 0.24, metalness: 0.4 });
+      const chairBlueMat = new THREE.MeshStandardMaterial({ color: 0x2f74b5, roughness: 0.52 });
+      const darkGreenMat = new THREE.MeshStandardMaterial({ color: 0x165a34, emissive: 0x0c341d, emissiveIntensity: 0.16, roughness: 0.48 });
+
+      // Shared walk-in tiled floor & sloped interior drywall ceiling under the landing + staircase
+      const intFloor = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.04, roomD), intFloorMat);
+      intFloor.position.set(0, tileY - 0.02, midRoomZ);
+      intFloor.receiveShadow = true;
+      g.add(intFloor);
+
+      // Sloped interior ceiling strictly beneath the sloped stair section (-31.10 .. -33.00)
+      const slopeRun = landBackZ - backZ; // 1.90m
+      const slopeRise = flatCeilY - backTopY; // 1.02m
+      const slopeLen = Math.hypot(slopeRun, slopeRise);
+      const slopeAng = Math.atan2(slopeRise, slopeRun);
+      const slopeCeil = new THREE.Mesh(new THREE.PlaneGeometry(12.5, slopeLen), intCeilMat);
+      slopeCeil.position.set(0, (flatCeilY + backTopY) * 0.5, (landBackZ + backZ) * 0.5);
+      slopeCeil.rotation.x = Math.PI * 0.5 - slopeAng;
+      g.add(slopeCeil);
+
+      // Flat interior coffered ceiling beneath 2F landing (-27.20 .. -31.10) + glowing LED light panels
+      const flatCeil = new THREE.Mesh(new THREE.PlaneGeometry(12.5, frontZ - landBackZ).rotateX(Math.PI * 0.5), intCeilMat);
+      flatCeil.position.set(0, flatCeilY - 0.01, (frontZ + landBackZ) * 0.5);
+      g.add(flatCeil);
+      for (const lx of [-4.4, -2.0, 2.2, 4.3]) {
+        const led = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92).rotateX(Math.PI * 0.5), ledPanelMat);
+        led.position.set(lx, flatCeilY - 0.03, -29.2);
+        g.add(led);
+      }
+
+      // Helper: trapezoidal side wall fitting flush under flat landing + sloped staircase (shape x = -z)
+      const makeTrapWallGeo = (hasWindow: boolean) => {
+        const sh = new THREE.Shape();
+        sh.moveTo(-frontZ, floorY);
+        sh.lineTo(-backZ, floorY);
+        sh.lineTo(-backZ, backTopY);
+        sh.lineTo(-landBackZ, flatCeilY);
+        sh.lineTo(-frontZ, flatCeilY);
+        sh.closePath();
+        if (hasWindow) {
+          const wh = new THREE.Path();
+          wh.moveTo(27.95, 1.04);
+          wh.lineTo(30.65, 1.04);
+          wh.lineTo(30.65, 2.38);
+          wh.lineTo(27.95, 2.38);
+          wh.closePath();
+          sh.holes.push(wh);
+        }
+        const geo = new THREE.ExtrudeGeometry(sh, { depth: wallT, bevelEnabled: false });
+        geo.rotateY(Math.PI * 0.5); // maps shape +X -> local -Z, shape +Z -> local +X
+        return geo;
+      };
+      const solidTrapGeo = makeTrapWallGeo(false);
+      const eastWinWallGeo = makeTrapWallGeo(true);
+      const westWall = new THREE.Mesh(solidTrapGeo, [intWallMint, intWallExt]);
+      westWall.position.x = -6.26 - wallT * 0.5;
+      westWall.castShadow = true; westWall.receiveShadow = true;
+      const midDivWall = new THREE.Mesh(solidTrapGeo, [intWallWhite, intWallWhite]);
+      midDivWall.position.x = 0 - wallT * 0.5;
+      midDivWall.castShadow = true; midDivWall.receiveShadow = true;
+      const eastWall = new THREE.Mesh(eastWinWallGeo, [intWallMint, intWallExt]);
+      eastWall.position.x = 6.26 - wallT * 0.5;
+      eastWall.castShadow = true; eastWall.receiveShadow = true;
+      g.add(westWall, midDivWall, eastWall);
+
+      // Framed real daylight window inside the East (+X) exterior wall of 邮快超市 (video p_04m08s right wall!)
+      const ewX = 6.26;
+      const ewGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.70, 1.34).rotateY(Math.PI * 0.5), clearGlassMat);
+      ewGlass.position.set(ewX, 1.71, -29.30);
+      g.add(ewGlass);
+      for (const fz of [-27.95, -28.85, -29.75, -30.65]) {
+        const mul = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.36, 0.06), alumMat);
+        mul.position.set(ewX, 1.71, fz);
+        g.add(mul);
+      }
+      for (const fy of [1.04, 2.38]) {
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 2.82), alumMat);
+        sill.position.set(ewX, fy, -29.30);
+        g.add(sill);
+      }
+
+      // Solid back walls closing the rooms cleanly at z = -33.00 underneath the sloped staircase
+      const backWallSvc = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.12, backTopY - floorY, wallT), intWallMint);
+      backWallSvc.position.set(svcX, floorY + (backTopY - floorY) * 0.5, backZ - wallT * 0.5);
+      const backWallPost = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.12, backTopY - floorY, wallT), intWallMint);
+      backWallPost.position.set(postX, floorY + (backTopY - floorY) * 0.5, backZ - wallT * 0.5);
+      g.add(backWallSvc, backWallPost);
+
+      // Signature diagonal white concrete soffit bracket beams (斜撑) both exterior south & interior back (video p_04m06s/08s/10s!)
+      for (const bx of [-5.6, -0.75, 1.15, 5.55]) {
+        const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 1.25), finMat);
+        gusset.position.set(bx, flatCeilY - 0.12, frontZ + 0.52);
+        gusset.rotation.x = -0.28;
+        g.add(gusset);
+      }
+      for (const bx of [-4.6, -1.6, 2.6]) {
+        const intGus = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 1.15), finMat);
+        intGus.position.set(bx, flatCeilY - 0.24, landBackZ + 0.35);
+        intGus.rotation.x = 0.34;
+        g.add(intGus);
+      }
+
+      // Front center dividing pilaster between Telecom (left) & China Post (right)
+      const centerPier = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, flatCeilY - floorY, 0.36),
+        new THREE.MeshStandardMaterial({ color: 0xd0d6d4, emissive: 0xaab0ae, emissiveIntensity: 0.14, roughness: 0.68 })
+      );
+      centerPier.position.set(0, floorY + (flatCeilY - floorY) * 0.5, frontZ);
+      g.add(centerPier);
+
+      // =========================================================================
+      // 1. WEST / LEFT ROOM: 重庆旅游职业学院学生服务中心 / 中国电信 (FACING SOUTH +Z!)
+      // =========================================================================
+      const sSignC = document.createElement('canvas');
+      sSignC.width = 1024; sSignC.height = 176;
+      const ssctx = sSignC.getContext('2d')!;
+      ssctx.fillStyle = '#1b3568'; ssctx.fillRect(0, 0, 1024, 176);
+      ssctx.fillStyle = '#ffffff'; ssctx.font = 'bold 64px "Noto Sans SC", sans-serif';
+      ssctx.textAlign = 'center'; ssctx.textBaseline = 'middle';
+      ssctx.fillText('重庆旅游职业学院学生服务中心', 512, 92);
+      const sSignTex = new THREE.CanvasTexture(sSignC);
+      sSignTex.colorSpace = THREE.SRGBColorSpace; sSignTex.anisotropy = aniso;
+      const navyMat = new THREE.MeshStandardMaterial({ color: 0x1b3568, roughness: 0.42 });
+      const sSignMat = new THREE.MeshStandardMaterial({
+        map: sSignTex, emissive: 0x2a4f96, emissiveMap: sSignTex, emissiveIntensity: 0.28, roughness: 0.34,
+      });
+      mats.windowGlowMats.push(sSignMat);
+      // Index 4 (+Z) faces SOUTH toward Library 1F glass wall & colonnade walkway!
+      const svcFascia = new THREE.Mesh(
+        new THREE.BoxGeometry(roomW, 0.84, 0.34),
+        [navyMat, navyMat, navyMat, navyMat, sSignMat, navyMat]
+      );
+      svcFascia.position.set(svcX, 2.98, frontZ + 0.14);
+      g.add(svcFascia);
+
+      // Clear transparent glass storefront + aluminum frame + open walk-in doorway on right side
+      for (const fx of [svcX - roomW * 0.5 + 0.06, svcX + 0.72, svcX + roomW * 0.5 - 0.06]) {
+        const mull = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.38, 0.10), alumMat);
+        mull.position.set(fx, tileY + 1.19, frontZ);
+        g.add(mull);
+      }
+      const svcHeaderBar = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.08, 0.12), alumMat);
+      svcHeaderBar.position.set(svcX, tileY + 2.38, frontZ);
+      g.add(svcHeaderBar);
+      // Clear see-through glass pane on left bay (allows crisp view into real 3D room!)
+      const svcPane = new THREE.Mesh(new THREE.PlaneGeometry(3.68, 2.32), clearGlassMat);
+      svcPane.position.set(svcX - 1.14, tileY + 1.16, frontZ);
+      g.add(svcPane);
+      // Lower "电信校园网" translucent frosted strip across bottom of left bay (video p_04m10s!)
+      const stripC = document.createElement('canvas');
+      stripC.width = 512; stripC.height = 128;
+      const stctx = stripC.getContext('2d')!;
+      stctx.fillStyle = '#8cc6da'; stctx.fillRect(0, 0, 512, 128);
+      stctx.fillStyle = '#c42426'; stctx.font = 'bold 54px "Noto Sans SC", sans-serif';
+      stctx.textAlign = 'center'; stctx.textBaseline = 'middle';
+      stctx.fillText('电信校园网', 256, 66);
+      const stripTex = new THREE.CanvasTexture(stripC);
+      stripTex.colorSpace = THREE.SRGBColorSpace; stripTex.anisotropy = aniso;
+      const svcBottomStrip = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.66, 0.68),
+        new THREE.MeshStandardMaterial({ map: stripTex, emissive: 0x6eaec4, emissiveMap: stripTex, emissiveIntensity: 0.22, roughness: 0.35, side: THREE.DoubleSide })
+      );
+      svcBottomStrip.position.set(svcX - 1.14, tileY + 0.35, frontZ + 0.02);
+      g.add(svcBottomStrip);
+      // Mid-height white frost strip "重庆旅游职业学院学生服务中心 · 5G"
+      const bandC = document.createElement('canvas');
+      bandC.width = 512; bandC.height = 48;
+      const bnctx = bandC.getContext('2d')!;
+      bnctx.fillStyle = 'rgba(232,240,242,0.88)'; bnctx.fillRect(0, 0, 512, 48);
+      bnctx.fillStyle = '#1b3568'; bnctx.font = 'bold 20px "Noto Sans SC", sans-serif';
+      bnctx.textAlign = 'center'; bnctx.textBaseline = 'middle';
+      bnctx.fillText('重庆旅游职业学院学生服务中心  ·  5G  中国电信', 256, 25);
+      const bandTex = new THREE.CanvasTexture(bandC);
+      bandTex.colorSpace = THREE.SRGBColorSpace;
+      const svcMidBand = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.66, 0.22),
+        new THREE.MeshStandardMaterial({ map: bandTex, transparent: true, opacity: 0.90, side: THREE.DoubleSide })
+      );
+      svcMidBand.position.set(svcX - 1.14, tileY + 1.06, frontZ + 0.02);
+      g.add(svcMidBand);
+
+      // Slightly ajar open glass entry door on right bay (proves true walk-in interior!)
+      const ajarDoor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.28, 0.04), clearGlassMat);
+      ajarDoor.position.set(svcX + 1.18, tileY + 1.14, frontZ - 0.38);
+      ajarDoor.rotation.y = 0.72;
+      g.add(ajarDoor);
+
+      // Telecom Room 3D Interior: Back-wall banner "校园卡办理处" + 2 dark-wood interior doors + hanging blue 中国电信 sign + desks/monitors/chairs!
+      const telBanC = document.createElement('canvas');
+      telBanC.width = 512; telBanC.height = 80;
+      const tbctx = telBanC.getContext('2d')!;
+      tbctx.fillStyle = '#5bb89a'; tbctx.fillRect(0, 0, 512, 80);
+      tbctx.fillStyle = '#14444a'; tbctx.font = 'bold 34px "Noto Sans SC", sans-serif';
+      tbctx.textAlign = 'center'; tbctx.textBaseline = 'middle';
+      tbctx.fillText('校园卡办理处 · 学生服务大厅', 256, 42);
+      const telBanTex = new THREE.CanvasTexture(telBanC);
+      telBanTex.colorSpace = THREE.SRGBColorSpace;
+      const telBan = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 0.34),
+        new THREE.MeshStandardMaterial({ map: telBanTex, emissive: 0x459a80, emissiveMap: telBanTex, emissiveIntensity: 0.24, roughness: 0.5 })
+      );
+      telBan.position.set(svcX, 2.28, backZ + 0.03);
+      g.add(telBan);
+      for (const dx of [svcX - 1.55, svcX + 1.45]) {
+        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.80, 0.08), deskWhiteMat);
+        doorFrame.position.set(dx, tileY + 0.90, backZ + 0.04);
+        const wDoor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.72, 0.06), woodDoorMat);
+        wDoor.position.set(dx, tileY + 0.86, backZ + 0.07);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.04, 0.08), alumMat);
+        handle.position.set(dx + 0.30, tileY + 0.86, backZ + 0.12);
+        g.add(doorFrame, wDoor, handle);
+      }
+      // Hanging royal-blue double-sided 中国电信 sign (video p_04m10s!)
+      const ctC = document.createElement('canvas');
+      ctC.width = 256; ctC.height = 112;
+      const ctctx = ctC.getContext('2d')!;
+      ctctx.fillStyle = '#185fc2'; ctctx.fillRect(0, 0, 256, 112);
+      ctctx.fillStyle = '#ffffff'; ctctx.font = 'bold 46px "Noto Sans SC", sans-serif';
+      ctctx.textAlign = 'center'; ctctx.textBaseline = 'middle';
+      ctctx.fillText('中国电信', 128, 46);
+      ctctx.font = 'bold 18px "Noto Sans SC", sans-serif';
+      ctctx.fillText('CHINA TELECOM', 128, 86);
+      const ctTex = new THREE.CanvasTexture(ctC);
+      ctTex.colorSpace = THREE.SRGBColorSpace;
+      const ctSign = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 0.52, 0.08),
+        new THREE.MeshStandardMaterial({ map: ctTex, emissive: 0x1e60be, emissiveMap: ctTex, emissiveIntensity: 0.32, roughness: 0.35 })
+      );
+      ctSign.position.set(svcX + 1.15, 2.66, -29.6);
+      for (const rx of [-0.42, 0.42]) {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.54, 6), alumMat);
+        rod.position.set(svcX + 1.15 + rx, 3.16, -29.6);
+        g.add(rod);
+      }
+      g.add(ctSign);
+      // 2 service desks with desktop monitors & blue office chairs
+      for (const dx of [svcX - 1.35, svcX + 1.10]) {
+        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.07, 0.72), deskWhiteMat);
+        deskTop.position.set(dx, tileY + 0.74, -31.1);
+        const deskFront = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.72, 0.08), deskWhiteMat);
+        deskFront.position.set(dx, tileY + 0.36, -30.76);
+        const mon = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.34, 0.04), darkScreenMat);
+        mon.position.set(dx - 0.18, tileY + 1.06, -31.12);
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.08), alumMat);
+        stand.position.set(dx - 0.18, tileY + 0.84, -31.12);
+        const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.44), chairBlueMat);
+        cSeat.position.set(dx, tileY + 0.46, -31.72);
+        const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.06), chairBlueMat);
+        cBack.position.set(dx, tileY + 0.72, -31.92);
+        g.add(deskTop, deskFront, mon, stand, cSeat, cBack);
+      }
+      // Orange campus telecom promo poster stand inside left glass corner (video p_04m06s!)
+      const promoStand = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66, 1.38, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0xc94226, emissive: 0x5c1a0d, emissiveIntensity: 0.22, roughness: 0.55 })
+      );
+      promoStand.position.set(svcX - 2.38, tileY + 0.70, -28.05);
+      g.add(promoStand);
+
+      // =========================================================================
+      // 2. EAST / RIGHT ROOM: 中国邮政 邮快超市 / EXPRESS STORE (FACING SOUTH +Z!)
+      // =========================================================================
+      const pSignC = document.createElement('canvas');
+      pSignC.width = 1024; pSignC.height = 192;
+      const psctx = pSignC.getContext('2d')!;
+      psctx.fillStyle = '#f5f8f6'; psctx.fillRect(0, 0, 1024, 192);
+      psctx.fillStyle = '#24b854'; psctx.fillRect(0, 166, 1024, 26);
+      psctx.fillStyle = '#2aa856';
+      psctx.fillRect(36, 46, 42, 8); psctx.fillRect(42, 60, 36, 8); psctx.fillRect(48, 74, 30, 8);
+      psctx.fillStyle = '#4f5e56'; psctx.font = 'bold 26px "Noto Sans SC", sans-serif';
+      psctx.textAlign = 'left'; psctx.textBaseline = 'middle';
+      psctx.fillText('中国邮政', 94, 54);
+      psctx.font = 'bold 16px "Noto Sans SC", sans-serif';
+      psctx.fillText('CHINA POST', 94, 80);
+      psctx.fillStyle = '#484f4c'; psctx.font = 'bold 82px "Noto Sans SC", sans-serif';
+      psctx.textAlign = 'center';
+      psctx.fillText('邮 快 超 市', 525, 78);
+      psctx.fillStyle = '#5c6662'; psctx.font = '500 32px "Noto Sans SC", sans-serif';
+      psctx.fillText('EXPRESS  STORE', 525, 134);
+      psctx.fillStyle = '#36443a'; psctx.font = 'bold 20px "Noto Sans SC", sans-serif';
+      psctx.textAlign = 'right';
+      psctx.fillText('重庆旅游职业学院店', 1004, 152);
+      const pSignTex = new THREE.CanvasTexture(pSignC);
+      pSignTex.colorSpace = THREE.SRGBColorSpace; pSignTex.anisotropy = aniso;
+      const pSignMat = new THREE.MeshStandardMaterial({
+        map: pSignTex, emissive: 0xdff5e6, emissiveMap: pSignTex, emissiveIntensity: 0.42, roughness: 0.30,
+      });
+      mats.windowGlowMats.push(pSignMat);
+      const postBoxMat = new THREE.MeshStandardMaterial({ color: 0xe2e8e4, roughness: 0.45 });
+      // Index 4 (+Z) faces SOUTH directly onto the covered colonnade walkway!
+      const postFascia = new THREE.Mesh(
+        new THREE.BoxGeometry(roomW, 0.86, 0.34),
+        [postBoxMat, postBoxMat, postBoxMat, postBoxMat, pSignMat, postBoxMat]
+      );
+      postFascia.position.set(postX, 2.98, frontZ + 0.14);
+      g.add(postFascia);
+
+      // Rolled-up metallic shutter drum right under fascia — doorway completely WIDE OPEN walk-in!
+      const shutterDrum = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.44, 0.24, 0.28), alumMat);
+      shutterDrum.position.set(postX, 2.48, frontZ + 0.02);
+      g.add(shutterDrum);
+      for (const sx of [postX - roomW * 0.5 + 0.16, postX + roomW * 0.5 - 0.16]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.38, 0.24), intWallMint);
+        pil.position.set(sx, tileY + 1.19, frontZ);
+        g.add(pil);
+      }
+
+      // West interior dividing wall mural: China Post logo + 邮快超市 EXPRESS STORE (matches p_04m08s left wall!)
+      const wmC = document.createElement('canvas');
+      wmC.width = 256; wmC.height = 256;
+      const wmctx = wmC.getContext('2d')!;
+      wmctx.fillStyle = '#eef4f0'; wmctx.fillRect(0, 0, 256, 256);
+      wmctx.fillStyle = '#24a84e';
+      wmctx.fillRect(88, 36, 80, 14); wmctx.fillRect(98, 58, 60, 14); wmctx.fillRect(108, 80, 40, 14);
+      wmctx.fillStyle = '#28302c'; wmctx.font = 'bold 48px "Noto Sans SC", sans-serif';
+      wmctx.textAlign = 'center'; wmctx.fillText('邮快超市', 128, 154);
+      wmctx.font = '500 22px "Noto Sans SC", sans-serif';
+      wmctx.fillText('EXPRESS STORE', 128, 198);
+      const wmTex = new THREE.CanvasTexture(wmC);
+      wmTex.colorSpace = THREE.SRGBColorSpace;
+      const wallMural = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.75, 1.55).rotateY(Math.PI * 0.5),
+        new THREE.MeshStandardMaterial({ map: wmTex, emissive: 0xd0e2d6, emissiveMap: wmTex, emissiveIntensity: 0.22, roughness: 0.6 })
+      );
+      wallMural.position.set(0.14, 1.85, -28.45);
+      g.add(wallMural);
+
+      // Back-wall blue China Post header banner inside 邮快超市
+      const pbC = document.createElement('canvas');
+      pbC.width = 512; pbC.height = 80;
+      const pbctx = pbC.getContext('2d')!;
+      pbctx.fillStyle = '#8cc2bc'; pbctx.fillRect(0, 0, 512, 80);
+      pbctx.fillStyle = '#1f4438'; pbctx.font = 'bold 34px "Noto Sans SC", sans-serif';
+      pbctx.textAlign = 'center'; pbctx.textBaseline = 'middle';
+      pbctx.fillText('邮快驿站 · 寄取快递', 256, 42);
+      const pbTex = new THREE.CanvasTexture(pbC);
+      pbTex.colorSpace = THREE.SRGBColorSpace;
+      const postBackBan = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 0.38),
+        new THREE.MeshStandardMaterial({ map: pbTex, emissive: 0x6ea8a2, emissiveMap: pbTex, emissiveIntensity: 0.24, roughness: 0.55 })
+      );
+      postBackBan.position.set(postX, 2.24, backZ + 0.03);
+      g.add(postBackBan);
+
+      // Dark-green China Post checkout counter + monitor + white upright QR self-scan kiosk (left side inside doorway!)
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.96, 2.10), darkGreenMat);
+      counter.position.set(0.58, tileY + 0.48, -28.65);
+      const counterTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.06, 2.16), deskWhiteMat);
+      counterTop.position.set(0.58, tileY + 0.98, -28.65);
+      const qrStand = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.62, 0.26), deskWhiteMat);
+      qrStand.position.set(0.72, tileY + 1.32, -28.05);
+      const qrScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.26), new THREE.MeshBasicMaterial({ color: 0xe6f2ff }));
+      qrScreen.position.set(0.72, tileY + 1.44, -27.91);
+      const posMon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.48), darkScreenMat);
+      posMon.position.set(0.52, tileY + 1.24, -28.95);
+      g.add(counter, counterTop, qrStand, qrScreen, posMon);
+
+      // Small staff desk + 2 blue plastic chairs in center-front of 邮快超市 (matches p_04m08s!)
+      const sDeskTop = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.58), deskWhiteMat);
+      sDeskTop.position.set(2.55, tileY + 0.72, -29.0);
+      const sDeskMod = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.52, 0.06), deskWhiteMat);
+      sDeskMod.position.set(2.55, tileY + 0.44, -28.74);
+      for (const cz of [-29.45, -30.05]) {
+        const chS = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.40), chairBlueMat);
+        chS.position.set(3.22, tileY + 0.44, cz);
+        const chB = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.05), chairBlueMat);
+        chB.position.set(3.22, tileY + 0.68, cz - 0.18);
+        g.add(chS, chB);
+      }
+      g.add(sDeskTop, sDeskMod);
+
+      // 3D yellow/green standing 邮快超市 roll-up banner + white 重庆邮政 hamper bin on right side (matches p_04m08s!)
+      const rollC = document.createElement('canvas');
+      rollC.width = 128; rollC.height = 384;
+      const rlctx = rollC.getContext('2d')!;
+      rlctx.fillStyle = '#24a84e'; rlctx.fillRect(0, 0, 128, 384);
+      rlctx.fillStyle = '#f2d94e'; rlctx.fillRect(0, 0, 128, 66);
+      rlctx.fillStyle = '#1f4438'; rlctx.font = 'bold 20px "Noto Sans SC", sans-serif';
+      rlctx.textAlign = 'center'; rlctx.fillText('中国邮政', 64, 40);
+      rlctx.fillStyle = '#ffffff'; rlctx.font = 'bold 54px "Noto Sans SC", sans-serif';
+      rlctx.fillText('邮', 64, 140); rlctx.fillText('快', 64, 215); rlctx.fillText('超', 64, 290); rlctx.fillText('市', 64, 355);
+      const rollTex = new THREE.CanvasTexture(rollC);
+      rollTex.colorSpace = THREE.SRGBColorSpace;
+      const rollBanner = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.62, 1.65),
+        new THREE.MeshStandardMaterial({ map: rollTex, emissive: 0x1a7034, emissiveMap: rollTex, emissiveIntensity: 0.22, side: THREE.DoubleSide })
+      );
+      rollBanner.position.set(5.48, tileY + 0.85, -28.95);
+      const hamper = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.72, 0.56), deskWhiteMat);
+      hamper.position.set(5.42, tileY + 0.36, -27.85);
+      const hamperTrim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.58), darkGreenMat);
+      hamperTrim.position.set(5.42, tileY + 0.12, -27.85);
+      g.add(rollBanner, hamper, hamperTrim);
+
+      // 3 rows of 3D blue steel parcel shelving racks stocked with dozens of individual 3D cardboard boxes!
+      const steelBlueMat = new THREE.MeshStandardMaterial({ color: 0x2c5a98, emissive: 0x10284c, emissiveIntensity: 0.18, roughness: 0.45, metalness: 0.38 });
+      const boxBrown = new THREE.MeshStandardMaterial({ color: 0xb68a58, emissive: 0x4b351e, emissiveIntensity: 0.30, roughness: 0.84 });
+      const boxLight = new THREE.MeshStandardMaterial({ color: 0xc99f6c, emissive: 0x573f24, emissiveIntensity: 0.30, roughness: 0.85 });
+      const boxDark = new THREE.MeshStandardMaterial({ color: 0x996e40, emissive: 0x3b2814, emissiveIntensity: 0.28, roughness: 0.86 });
+      const boxMats = [boxBrown, boxLight, boxDark];
+
+      const buildShelfRack = (rx: number, rz: number, rw: number, rd: number, tiers: number, rotY = 0) => {
+        const rg = new THREE.Group();
+        rg.position.set(rx, tileY, rz);
+        rg.rotation.y = rotY;
+        const rh = tiers * 0.44 + 0.14;
+        for (const px of [-rw * 0.5, rw * 0.5]) {
+          for (const pz of [-rd * 0.5, rd * 0.5]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, rh, 0.045), steelBlueMat);
+            post.position.set(px, rh * 0.5, pz);
+            rg.add(post);
+          }
+        }
+        for (let t = 0; t < tiers; t++) {
+          const sy = 0.22 + t * 0.44;
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.035, rd), steelBlueMat);
+          shelf.position.set(0, sy, 0);
+          rg.add(shelf);
+          // Populate with varied 3D cardboard parcel boxes
+          const cols = Math.max(2, Math.floor(rw / 0.46));
+          for (let c = 0; c < cols; c++) {
+            const seed = (Math.round(rx * 13) + Math.round(rz * 7) + t * 17 + c * 29) & 15;
+            if (seed === 3 || seed === 11) continue; // realistic empty pickup slots
+            const bw = 0.26 + (seed % 4) * 0.042;
+            const bh = 0.16 + ((seed >> 1) % 4) * 0.045;
+            const bd = rd * 0.72 + (seed % 3) * 0.03;
+            const bx = -rw * 0.5 + (c + 0.5) * (rw / cols);
+            const parcel = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), boxMats[seed % 3]);
+            parcel.position.set(bx, sy + 0.018 + bh * 0.5, ((seed % 3) - 1) * 0.025);
+            parcel.rotation.y = ((seed % 5) - 2) * 0.045;
+            rg.add(parcel);
+          }
+        }
+        g.add(rg);
+      };
+      buildShelfRack(3.25, -32.02, 4.9, 0.52, 4, 0);                 // Full back rack under stair slope
+      buildShelfRack(3.85, -30.55, 3.3, 0.50, 4, 0);                 // Mid aisle rack visible straight from doorway!
+      buildShelfRack(0.55, -30.65, 1.9, 0.48, 4, Math.PI * 0.5);     // Left side rack behind checkout counter
+
+      // East-facing directional sign right at the open colonnade entrance (+X side, matches user red arrow!)
+      const sideC = document.createElement('canvas');
+      sideC.width = 512; sideC.height = 160;
+      const sdctx = sideC.getContext('2d')!;
+      sdctx.fillStyle = '#1b6d3f'; sdctx.fillRect(0, 0, 512, 160);
+      sdctx.strokeStyle = '#e8f5ec'; sdctx.lineWidth = 8; sdctx.strokeRect(8, 8, 496, 144);
+      sdctx.fillStyle = '#ffffff'; sdctx.font = 'bold 42px "Noto Sans SC", sans-serif';
+      sdctx.textAlign = 'center'; sdctx.textBaseline = 'middle';
+      sdctx.fillText('← 邮快超市 · 中国电信', 256, 60);
+      sdctx.font = 'bold 26px "Noto Sans SC", sans-serif';
+      sdctx.fillStyle = '#d9f2e1';
+      sdctx.fillText('二楼楼梯下（大门朝南）', 256, 116);
+      const sideTex = new THREE.CanvasTexture(sideC);
+      sideTex.colorSpace = THREE.SRGBColorSpace; sideTex.anisotropy = aniso;
+      const sideSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.2, 0.68),
+        new THREE.MeshStandardMaterial({ map: sideTex, emissive: 0x164a2b, emissiveMap: sideTex, emissiveIntensity: 0.28, roughness: 0.38, side: THREE.DoubleSide })
+      );
+      sideSign.position.set(frameW * 0.5 - 0.08, 3.00, frontZ + 1.55);
+      sideSign.rotation.y = Math.PI * 0.5;
+      g.add(sideSign);
+
+      // 3D outdoor parcel boxes, woven sacks & tubular U-handle blue flatbed trolley along the south-facing colonnade threshold
+      // Kept cleanly to the flanks so both walk-in entrances remain unobstructed!
+      const sackWhite = new THREE.MeshStandardMaterial({ color: 0xe6e8ea, roughness: 0.90 });
+      const sackRed = new THREE.MeshStandardMaterial({ color: 0xb82b2e, roughness: 0.86 });
+      const trolleyBlue = new THREE.MeshStandardMaterial({ color: 0x1e74ba, roughness: 0.45, metalness: 0.35 });
+      for (const [px, py, pz, pw, ph, pd, mat] of [
+        [-5.65, 0.22, frontZ + 0.55, 0.56, 0.44, 0.46, boxBrown],
+        [-5.63, 0.62, frontZ + 0.53, 0.52, 0.36, 0.42, boxLight],
+        [-5.66, 0.96, frontZ + 0.55, 0.44, 0.30, 0.38, boxBrown],
+        [-5.02, 0.18, frontZ + 0.58, 0.62, 0.34, 0.44, boxLight],
+      ] as [number, number, number, number, number, number, THREE.Material][]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), mat);
+        m.position.set(px, floorY + py, pz);
+        m.castShadow = true; m.receiveShadow = true;
+        g.add(m);
+      }
+      for (const [sx, sy, sz, rx, ry, rz, mat] of [
+        [-4.25, 0.22, frontZ + 0.56, 0.48, 0.24, 0.34, sackWhite],
+        [-4.25, 0.48, frontZ + 0.58, 0.42, 0.20, 0.30, sackRed],
+        [-3.45, 0.22, frontZ + 0.56, 0.46, 0.22, 0.34, sackRed],
+        [-3.85, 0.48, frontZ + 0.58, 0.48, 0.20, 0.32, sackWhite],
+      ] as [number, number, number, number, number, number, THREE.Material][]) {
+        const sk = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0, 1).scale(rx, ry, rz), mat);
+        sk.position.set(sx, floorY + sy, sz);
+        sk.castShadow = true;
+        g.add(sk);
+      }
+      const tx = 4.65, tz = frontZ + 0.95;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.08, 0.68), trolleyBlue);
+      deck.position.set(tx, floorY + 0.16, tz);
+      for (const hz of [-0.28, 0.28]) {
+        const hPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 6), mats.steelRailing);
+        hPost.position.set(tx + 0.48, floorY + 0.58, tz + hz);
+        g.add(hPost);
+      }
+      const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.60, 6).rotateX(Math.PI / 2), mats.steelRailing);
+      hBar.position.set(tx + 0.48, floorY + 1.0, tz);
+      const tLoad = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.44, 0.50), boxBrown);
+      tLoad.position.set(tx - 0.08, floorY + 0.42, tz);
+      g.add(deck, hBar, tLoad);
+    }
+
+    // Wide framed black outdoor LED display screen mounted directly above the 2F portico!
+    const ledFrame = new THREE.Mesh(new THREE.BoxGeometry(15.6, 7.4, 1.3), finMat);
+    ledFrame.position.set(0, 14.5, faceZ + side * 1.15);
     ledFrame.castShadow = true;
-    const ledPanel = new THREE.Mesh(new THREE.PlaneGeometry(14.6, 6.6), ledScreenMat);
-    ledPanel.position.set(0, 14.3, faceZ + side * 1.82);
+    const ledPanel = new THREE.Mesh(new THREE.PlaneGeometry(14.6, 6.4), ledScreenMat);
+    ledPanel.position.set(0, 14.5, faceZ + side * 1.82);
     if (side === -1) ledPanel.rotation.y = Math.PI;
     g.add(ledFrame, ledPanel);
-
-    // Wide pale-grey grand staircase stepping smoothly down from portico threshold onto plaza
-    for (let s = 0; s < 8; s++) {
-      const sy = 0.72 - s * 0.14;
-      const sz = faceZ + side * (1.8 + s * 0.65);
-      const st = new THREE.Mesh(new THREE.BoxGeometry(14.8 + s * 0.25, 1.8, 0.72), mats.curbStone);
-      st.position.set(0, sy - 0.85, sz);
-      st.receiveShadow = true;
-      g.add(st);
-    }
   };
-  buildLibPortal(1);  // South face (towards 南门 / P02)
-  buildLibPortal(-1); // North face (towards 博雅广场 / P01)
+  buildLibPortal(1);  // South face: 2F entrance + monumental 1F->2F grand staircase
+  buildLibPortal(-1); // North face: 2F entrance + monumental 1F->2F grand staircase + walk-in south-facing under-stair China Post & Telecom!
 
-  // --- Signature 3-tier Engraved Movable-Type Plinth & Confucius Horse-Cart Bronze Sculpture (photo foreground!) ---
-  const buildSculpture = (sz: number, faceDir: number) => {
+  // --- Signature 3-tier Engraved Movable-Type Plinth & Confucius Horse-Cart Bronze Sculpture (east lawn island per video k09/k10!) ---
+  const buildSculpture = (sx: number, sz: number, faceDir: number, scaleXYZ: [number, number, number] = [1, 1, 1]) => {
     const sg = new THREE.Group();
-    sg.position.set(0, 0.12, sz);
+    sg.position.set(sx, 0.22, sz);
+    sg.scale.set(scaleXYZ[0], scaleXYZ[1], scaleXYZ[2]);
     if (faceDir < 0) sg.rotation.y = Math.PI;
 
     // Real 3-tier carved stone movable-type blocks straight from uploaded photo (split into 3 authentic UV bands!)
@@ -371,7 +1131,7 @@ function buildLibrary(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, anis
       sg.add(m);
     }
 
-    // Thick 9-layer extruded 3D bronze sculptural relief plates from exact photo silhouettes
+    // Thick 6-layer extruded 3D bronze sculptural relief plates from exact photo silhouettes
     const baseY = 1.85;
     const addBronzeSculpt = (
       url: string,
@@ -418,8 +1178,8 @@ function buildLibrary(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, anis
 
     g.add(sg);
   };
-  // Place iconic Confucius sculpture directly in front of the South approach too so arriving from South Gate showcases it!
-  buildSculpture(d * 0.5 + 16.5, 1);
+  // Positioned dead-center straight in front of the Library south grand staircase (world 24.5, 197.0)!
+  buildSculpture(0, d * 0.5 + 17.5, 1, [1, 1, 1]);
 
   // Parapet + central dark glass skylight atrium
   addFlatRoofParapet(g, w, d, h, mats, 1.4, 0.85, finMat);
@@ -633,12 +1393,12 @@ function buildSeTower(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, anis
     envMapIntensity: 2.15,
   });
 
-  // 4. Pale sage-green monolithic shear wall material (signature left flank in photo!)
+  // 4. Pale mint/sage-green monolithic shear wall material (signature left flank in photo & video k01/k03!)
   const sageMat = new THREE.MeshStandardMaterial({
-    color: 0x8ea9a1, roughness: 0.80, metalness: 0.04, envMapIntensity: 0.34,
+    color: 0xaad0c6, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.34,
   });
   const sageTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x7b968e, roughness: 0.78, metalness: 0.05, envMapIntensity: 0.36,
+    color: 0x93bcb1, roughness: 0.76, metalness: 0.05, envMapIntensity: 0.36,
   });
 
   // --- 2-Story Podium Base ---
@@ -1052,6 +1812,25 @@ function buildDormSlab(
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
+
+  // Recessed vertical stairwell cutout louvers + slot windows on both gable ends (±w/2, matches 依仁苑 photo!)
+  for (const sx of [-1, 1]) {
+    const gx = sx * (w * 0.5 + 0.04);
+    const stairBand = new THREE.Mesh(new THREE.BoxGeometry(0.14, h - 1.2, 2.2), mats.whiteCornice);
+    stairBand.position.set(gx, h * 0.5, 0.4);
+    g.add(stairBand);
+    const flCount = Math.max(4, b.floors);
+    for (let f = 0; f < flCount; f++) {
+      const fy = ((f + 0.55) / flCount) * h;
+      const opening = new THREE.Mesh(new THREE.BoxGeometry(0.22, (h / flCount) * 0.44, 1.45), mats.glassCurtain);
+      opening.position.set(gx, fy, 0.4);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 1.75), mats.coolGreyWall);
+      sill.position.set(gx, fy - (h / flCount) * 0.25, 0.4);
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.18, (h / flCount) * 0.36, 0.65), mats.glassCurtain);
+      slit.position.set(gx, fy, -d * 0.26);
+      g.add(opening, sill, slit);
+    }
+  }
 
   // Ground-floor recessed lobby entrance awning + steps on south face
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.34, 2.2), mats.whiteCornice);
@@ -1661,256 +2440,595 @@ function buildBlueShed(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet) {
   g.add(roof);
 }
 
-function buildGrandstand(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet) {
-  // 主席台 matched directly to real wldsb_2018_field.jpg!
+function buildGrandstand(b: BuildingDef, g: THREE.Group, mats: PbrMaterialSet, aniso: number) {
+  // 主席台 & 东侧蓝色看台 1:1 reconstructed from uploaded stadium photo!
   const { w, d, height: h } = b;
-  addSkirt(g, w + 1.2, d + 1.2, mats, 5.5);
+  addSkirt(g, w + 1.2, d + 1.2, mats, 6.2);
 
-  // Flanking concrete stepped spectator bleachers facing West (-X)
-  const steps = 8;
+  // Sky-blue painted concrete bleacher texture with subtle step joints & weathering
+  const blc = document.createElement('canvas');
+  blc.width = 512; blc.height = 128;
+  const blctx = blc.getContext('2d')!;
+  blctx.fillStyle = '#5eb2dc';
+  blctx.fillRect(0, 0, 512, 128);
+  for (let i = 0; i < 3500; i++) {
+    const v = 180 + ((i * 37) % 42);
+    blctx.fillStyle = `rgba(${v - 75},${v},${v + 28},0.16)`;
+    blctx.fillRect((i * 197) % 512, (i * 83) % 128, 4, 2);
+  }
+  blctx.strokeStyle = 'rgba(28,72,102,0.34)';
+  blctx.lineWidth = 2;
+  for (let x = 0; x < 512; x += 64) {
+    blctx.beginPath(); blctx.moveTo(x, 0); blctx.lineTo(x, 128); blctx.stroke();
+  }
+  const blueTex = new THREE.CanvasTexture(blc);
+  blueTex.colorSpace = THREE.SRGBColorSpace;
+  blueTex.wrapS = blueTex.wrapT = THREE.RepeatWrapping;
+  blueTex.repeat.set(6, 1);
+  blueTex.anisotropy = aniso;
+  const skyBlueMat = new THREE.MeshStandardMaterial({ map: blueTex, roughness: 0.80, metalness: 0.03 });
+  const riserDarkMat = new THREE.MeshStandardMaterial({ color: 0x3f8cb4, roughness: 0.85, metalness: 0.02 });
+  const redBannerMat = new THREE.MeshStandardMaterial({ color: 0xa92a32, roughness: 0.65 });
+
+  // 1. Bright sky-blue concrete stepped spectator bleachers facing West (-X) across full 128m span
+  const steps = 9;
+  const stepW = (w - 0.8) / steps;
   for (let i = 0; i < steps; i++) {
-    const sw = w / steps;
-    const sh = 0.75 + i * 0.52;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.2, sh, d - 2), mats.retainingWall);
-    step.position.set(-w * 0.5 + (i + 0.5) * sw, sh * 0.5, 0);
+    const sh = 0.68 + i * 0.50;
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(stepW + 0.16, sh, d - 1.2),
+      [riserDarkMat, skyBlueMat, skyBlueMat, riserDarkMat, skyBlueMat, skyBlueMat]
+    );
+    step.position.set(-w * 0.5 + 0.4 + (i + 0.5) * stepW, sh * 0.5, 0);
     step.castShadow = true;
     step.receiveShadow = true;
     g.add(step);
   }
 
-  // Central flat ceremonial podium stage + green apron trim + potted green foliage row (wldsb_2018_field.jpg)
-  const stageLen = 42;
-  const stageH = 1.65;
-  const stage = new THREE.Mesh(new THREE.BoxGeometry(w + 2.5, stageH, stageLen), mats.concreteFlat);
-  stage.position.set(-1.5, stageH * 0.5, 0);
-  stage.castShadow = true;
-  stage.receiveShadow = true;
-  g.add(stage);
-
-  const stageApron = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, stageLen - 0.8), mats.pottedPlant);
-  stageApron.position.set(-w * 0.5 - 2.2, stageH + 0.08, 0);
-  g.add(stageApron);
-
-  // Potted green foliage shrubs lined along podium front edge
-  for (let pz = -stageLen * 0.44; pz <= stageLen * 0.44; pz += 3.0) {
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.46, 8), mats.graniteMonument);
-    pot.position.set(-w * 0.5 - 2.2, stageH + 0.24, pz);
-    const plant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), mats.pottedPlant);
-    plant.scale.set(0.9, 1.15, 0.9);
-    plant.position.set(-w * 0.5 - 2.2, stageH + 0.72, pz);
-    g.add(pot, plant);
-  }
-
-  // Black iron vertical-picket safety railings flanking podium wings & ends (wldsb_2018_field.jpg!)
-  const railH = 1.1;
-  const rTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, d - 2), mats.blackIronFence);
-  rTop.position.set(-w * 0.5 - 0.3, stageH + railH, 0);
-  const rBot = rTop.clone(); rBot.position.y = stageH + 0.16;
-  g.add(rTop, rBot);
-  for (let pz = -d * 0.48; pz <= d * 0.48; pz += 1.9) {
-    const picket = new THREE.Mesh(new THREE.BoxGeometry(0.06, railH, 0.06), mats.blackIronFence);
-    picket.position.set(-w * 0.5 - 0.3, stageH + railH * 0.5, pz);
-    g.add(picket);
-  }
-
-  // Rear architectural backdrop wall
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.85, h - 0.8, d), mats.coolGreyWall);
-  back.position.set(w * 0.5 - 0.4, (h - 0.8) * 0.5, 0);
+  // Upper concrete retaining wall backing bleachers + continuous crimson college banner!
+  const wallH = 6.9;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.1, wallH, d), mats.concreteFlat);
+  back.position.set(w * 0.5 - 0.5, wallH * 0.5, 0);
   back.castShadow = true;
+  back.receiveShadow = true;
   g.add(back);
 
-  // Exposed light-grey steel space-truss awning canopy on round silver-white columns (wldsb_2018_field.jpg!)
-  const canopyY = h + 0.2;
-  const canopyW = w + 5.8;
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(canopyW, 0.22, d + 2), mats.trussGrey);
-  deck.position.set(-1.5, canopyY + 0.65, 0);
-  deck.rotation.z = 0.12;
-  deck.castShadow = true;
-  deck.receiveShadow = true;
-  g.add(deck);
+  const bc = document.createElement('canvas');
+  bc.width = 2048; bc.height = 128;
+  const bctx = bc.getContext('2d')!;
+  bctx.fillStyle = '#ae2a33';
+  bctx.fillRect(0, 0, 2048, 128);
+  bctx.fillStyle = 'rgba(255,255,255,0.22)';
+  bctx.fillRect(0, 6, 2048, 4);
+  bctx.fillRect(0, 118, 2048, 4);
+  bctx.fillStyle = '#fbf7f2';
+  bctx.font = 'bold 54px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  bctx.textAlign = 'center';
+  bctx.textBaseline = 'middle';
+  bctx.fillText('文化艺术学院   外语外贸学院   酒店管理学院   旅游管理学院   康养护理学院', 1024, 65);
+  const bTex = new THREE.CanvasTexture(bc);
+  bTex.colorSpace = THREE.SRGBColorSpace;
+  bTex.anisotropy = aniso;
+  const collegeBanner = new THREE.Mesh(
+    new THREE.PlaneGeometry(d - 6, 1.55),
+    new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.62, side: THREE.DoubleSide })
+  );
+  collegeBanner.position.set(w * 0.5 - 1.12, 5.75, 0);
+  collegeBanner.rotation.y = -Math.PI * 0.5;
+  g.add(collegeBanner);
 
-  // Front & rear steel box-truss longitudinal girders + open transverse truss rafters
-  const frontGirder = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, d + 1.8), mats.steelRailing);
-  frontGirder.position.set(-1.5 - canopyW * 0.46, canopyY - 0.18, 0);
-  const rearGirder = frontGirder.clone();
-  rearGirder.position.set(-1.5 + canopyW * 0.46, canopyY + 0.85, 0);
-  g.add(frontGirder, rearGirder);
-
-  for (let rz = -d * 0.46; rz <= d * 0.46; rz += 8.5) {
-    const rafter = new THREE.Mesh(new THREE.BoxGeometry(canopyW - 0.4, 0.38, 0.26), mats.steelRailing);
-    rafter.position.set(-1.5, canopyY + 0.25, rz);
-    rafter.rotation.z = 0.12;
-    g.add(rafter);
-    // Diagonal space-truss cross-brace bars along the canopy chord
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(canopyW * 0.44, 0.1, 0.1), mats.trussGrey);
-    brace.position.set(-1.5 - canopyW * 0.2, canopyY - 0.25, rz);
-    brace.rotation.z = 0.24;
-    const brace2 = brace.clone();
-    brace2.position.set(-1.5 + canopyW * 0.2, canopyY + 0.18, rz);
-    brace2.rotation.z = -0.14;
-    g.add(brace, brace2);
-  }
-  // Flanking podium entry stairs connecting track apron to raised ceremonial platform
-  for (const sz of [-1, 1]) {
-    for (let st = 0; st < 4; st++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.42 + st * 0.38, 3.6), mats.curbStone);
-      s.position.set(-w * 0.5 - 3.0 + st * 0.85, (0.42 + st * 0.38) * 0.5, sz * (stageLen * 0.5 + 1.8));
-      g.add(s);
+  // Black iron vertical-picket safety railing atop east upper retaining wall + colorful pennants
+  const railH = 1.18;
+  const railX = w * 0.5 - 0.65;
+  const rTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, d - 1), mats.blackIronFence);
+  rTop.position.set(railX, wallH + railH, 0);
+  const rBot = rTop.clone(); rBot.position.y = wallH + 0.16;
+  g.add(rTop, rBot);
+  const pennantCols = [0xd93832, 0xe8bc38, 0x3b8ea5, 0x4ca864];
+  for (let pz = -d * 0.48; pz <= d * 0.48; pz += 2.6) {
+    const picket = new THREE.Mesh(new THREE.BoxGeometry(0.06, railH, 0.06), mats.blackIronFence);
+    picket.position.set(railX, wallH + railH * 0.5, pz);
+    g.add(picket);
+    if (Math.round(Math.abs(pz)) % 10 === 0) {
+      const fPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.55, 5), mats.whiteCornice);
+      fPole.position.set(railX, wallH + railH + 0.72, pz);
+      const flag = new THREE.Mesh(
+        new THREE.ConeGeometry(0.28, 0.65, 3),
+        new THREE.MeshStandardMaterial({ color: pennantCols[Math.abs(Math.round(pz)) % pennantCols.length], roughness: 0.7 })
+      );
+      flag.rotation.z = -Math.PI * 0.5;
+      flag.position.set(railX - 0.30, wallH + railH + 1.15, pz);
+      g.add(fPole, flag);
     }
   }
-  for (let z = -d * 0.44; z <= d * 0.44; z += 18) {
-    // Rear & front round silver-white tubular steel columns matching wldsb_2018_field.jpg
-    const colRear = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, h + 0.8, 10), mats.whiteCornice);
-    colRear.position.set(w * 0.32, (h + 0.8) * 0.5, z);
-    colRear.castShadow = true;
-    const colFront = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, h - 0.3, 10), mats.whiteCornice);
-    colFront.position.set(-w * 0.44, (h - 0.3) * 0.5, z);
-    colFront.castShadow = true;
-    g.add(colRear, colFront);
+
+  // 2. Central 34m Ceremonial Podium (主席台) with Arched Steel-Truss Vault Canopy & Red Under-Wall (photo exact!)
+  const stageLen = 34;
+  const stageH = 2.4;
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(w + 1.4, stageH, stageLen), mats.whiteCornice);
+  podium.position.set(-0.6, stageH * 0.5, 0);
+  podium.castShadow = true;
+  podium.receiveShadow = true;
+  g.add(podium);
+
+  // Red front doorway facade wall recessed under the arched canopy
+  const redUnder = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.25, stageLen - 5.5), redBannerMat);
+  redUnder.position.set(-w * 0.5 + 1.4, stageH + 1.12, 0);
+  const redFascia = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.68, stageLen - 1.2), redBannerMat);
+  redFascia.position.set(-w * 0.5 - 1.15, stageH - 0.34, 0);
+  g.add(redUnder, redFascia);
+
+  // Stepped white angled wing cheeks framing the podium ends
+  for (const sx of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 3.6, 0.65), mats.whiteCornice);
+    wing.position.set(-0.4, 2.5, sx * (stageLen * 0.5 + 0.1));
+    wing.rotation.z = -0.22;
+    wing.castShadow = true;
+    g.add(wing);
+  }
+
+  // Slim round white steel columns carrying the vaulted dark-grey truss roof canopy
+  const canopyBaseY = h - 0.1;
+  for (const cz of [-stageLen * 0.44, -stageLen * 0.15, stageLen * 0.15, stageLen * 0.44]) {
+    const colF = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, canopyBaseY - 1.2, 8), mats.whiteCornice);
+    colF.position.set(-w * 0.46, 1.2 + (canopyBaseY - 1.2) * 0.5, cz);
+    colF.castShadow = true;
+    const colR = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, canopyBaseY, 8), mats.whiteCornice);
+    colR.position.set(w * 0.36, canopyBaseY * 0.5, cz);
+    colR.castShadow = true;
+    g.add(colF, colR);
+  }
+
+  // Arched vaulted steel-truss roof shell seated directly on top of white columns (matching stadium photo!)
+  const archR = (w + 5.4) * 0.58;
+  const vaultGeo = new THREE.CylinderGeometry(archR, archR, stageLen + 2.4, 16, 1, true, Math.PI * 0.22, Math.PI * 0.56);
+  vaultGeo.rotateZ(Math.PI * 0.5);
+  vaultGeo.rotateY(Math.PI * 0.5);
+  const vaultMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.55, metalness: 0.52, side: THREE.DoubleSide });
+  const vault = new THREE.Mesh(vaultGeo, vaultMat);
+  vault.scale.set(1.0, 0.38, 1.0);
+  vault.position.set(-0.5, canopyBaseY - 2.60, 0);
+  vault.castShadow = true;
+  vault.receiveShadow = true;
+  g.add(vault);
+
+  // Steel arch tie-beams & rafters joining the column heads cleanly under the vaulted canopy
+  for (let rz = -stageLen * 0.44; rz <= stageLen * 0.44; rz += stageLen * 0.293) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(w + 1.8, 0.28, 0.24), mats.steelRailing);
+    rib.position.set(-0.5, canopyBaseY - 0.05, rz);
+    g.add(rib);
   }
 }
 
 function buildMainGate(scene: THREE.Scene, hf: CampusHeightfield, mats: PbrMaterialSet, aniso: number) {
-  const gy = hf.getHeight(MAIN_GATE.x, MAIN_GATE.z);
+  const gatePadY = hf.getHeight(24, 348) + 0.32;
+  const gy = gatePadY + 0.06;
   const gg = new THREE.Group();
   gg.position.set(MAIN_GATE.x, gy, MAIN_GATE.z);
 
-  // Dark mottled granite monument wall facing South (+Z) (nseac.jpg exact!)
-  const wallTex = createGateMonumentTexture(aniso);
-  const wallFrontMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
-    roughness: 0.32,
-    metalness: 0.12,
+  // Local crisp stone/plaque/sign textures (100% offline, photo-faithful!)
+  const stoneLightMat = new THREE.MeshStandardMaterial({
+    color: 0xd0d3d2,
+    map: mats.concreteFlat.map,
+    normalMap: mats.concreteFlat.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.72,
+    metalness: 0.04,
   });
-  const wall = new THREE.Mesh(
-    new THREE.BoxGeometry(MAIN_GATE.wallW, MAIN_GATE.wallH, MAIN_GATE.wallD),
-    [
-      mats.graniteMonument,
-      mats.graniteMonument,
-      mats.graniteMonument,
-      mats.graniteMonument,
-      wallFrontMat,
-      mats.graniteMonument,
-    ]
+  const stoneMidMat = new THREE.MeshStandardMaterial({
+    color: 0xaab0b2,
+    map: mats.concreteFlat.map,
+    normalMap: mats.concreteFlat.normalMap,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughness: 0.78,
+    metalness: 0.04,
+  });
+  const pinkPierMat = new THREE.MeshStandardMaterial({ color: 0xcab0a8, roughness: 0.82, metalness: 0.02 });
+  const yellowBarrierMat = new THREE.MeshStandardMaterial({ color: 0xe3b424, roughness: 0.48, metalness: 0.25 });
+  const blackBarrierMat = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.55, metalness: 0.45 });
+
+  // 1. Yellow diamond-hatched No-Parking intersection grid across South Gate foreground apron (+Z)
+  const yc = document.createElement('canvas');
+  yc.width = 512; yc.height = 256;
+  const yctx = yc.getContext('2d')!;
+  yctx.fillStyle = '#3b4046';
+  yctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 4000; i++) {
+    const v = 46 + ((i * 53) % 24);
+    yctx.fillStyle = `rgba(${v},${v + 2},${v + 4},0.34)`;
+    yctx.fillRect((i * 193) % 512, (i * 83) % 256, 2, 2);
+  }
+  yctx.strokeStyle = 'rgba(218,178,76,0.58)';
+  yctx.lineWidth = 6;
+  yctx.strokeRect(8, 8, 496, 240);
+  yctx.save();
+  yctx.beginPath(); yctx.rect(8, 8, 496, 240); yctx.clip();
+  for (let d = -260; d <= 780; d += 52) {
+    yctx.beginPath(); yctx.moveTo(d, 0); yctx.lineTo(d + 256, 256); yctx.stroke();
+    yctx.beginPath(); yctx.moveTo(d, 256); yctx.lineTo(d + 256, 0); yctx.stroke();
+  }
+  yctx.restore();
+  const yTex = new THREE.CanvasTexture(yc);
+  yTex.colorSpace = THREE.SRGBColorSpace;
+  yTex.anisotropy = aniso;
+  const yellowGrid = new THREE.Mesh(
+    new THREE.PlaneGeometry(54, 14.5).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ map: yTex, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -3 })
   );
-  wall.position.y = MAIN_GATE.wallH * 0.5 + 0.08;
-  wall.castShadow = true;
-  wall.receiveShadow = true;
-  gg.add(wall);
+  yellowGrid.position.set(0, -0.025, 13.7);
+  yellowGrid.receiveShadow = true;
+  gg.add(yellowGrid);
 
-  // Ground plinth flush beneath monument wall bottom
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(MAIN_GATE.wallW + 1.4, 0.48, 2.3), mats.graniteMonument);
-  plinth.position.y = -0.2;
-  gg.add(plinth);
-
-  // Bold red 3D upright calligraphy "重庆旅游职业学院" perched right on top of monument wall (nseac.jpg!)
-  const signFront = createFloatingTextSign('重庆旅游职业学院', '#bc1d22', null, 112, 16.8, 3.8, aniso);
-  signFront.position.set(0, MAIN_GATE.wallH + 1.45, 0.2);
-  gg.add(signFront);
-  for (let x = -6.5; x <= 6.5; x += 2.6) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.55, 0.12), mats.steelRailing);
-    strut.position.set(x, MAIN_GATE.wallH + 0.45, 0.12);
-    gg.add(strut);
+  // 2. Low Light-Grey Stepped Granite Monument Wall + Dark Calligraphy Plaque (photo 2 exact, 2048x220 matches 14.5x1.55m aspect!)
+  const mc = document.createElement('canvas');
+  mc.width = 2048; mc.height = 220;
+  const mctx = mc.getContext('2d')!;
+  mctx.fillStyle = '#dfddd4';
+  mctx.fillRect(0, 0, 2048, 220);
+  for (let i = 0; i < 12000; i++) {
+    const v = 198 + ((i * 37) % 30);
+    mctx.fillStyle = `rgba(${v},${v - 2},${v - 8},0.28)`;
+    mctx.fillRect((i * 197) % 2048, (i * 89) % 220, 3, 2);
   }
+  // Subtle masonry joints
+  mctx.strokeStyle = 'rgba(130,128,120,0.32)';
+  mctx.lineWidth = 2;
+  for (let x = 256; x < 2048; x += 256) {
+    mctx.beginPath(); mctx.moveTo(x, 0); mctx.lineTo(x, 220); mctx.stroke();
+  }
+  mctx.fillStyle = '#1e2024';
+  mctx.font = 'bold 124px "Noto Serif SC", "Songti SC", "STXingkai", serif';
+  mctx.textAlign = 'center';
+  mctx.textBaseline = 'middle';
+  mctx.fillText('重  庆  旅  游  职  业  学  院', 1024, 114);
+  const plaqueTex = new THREE.CanvasTexture(mc);
+  plaqueTex.colorSpace = THREE.SRGBColorSpace;
+  plaqueTex.anisotropy = aniso;
+  const plaqueMat = new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.52, metalness: 0.06 });
 
-  // Stacked sandstone/charcoal stone masonry gate piers flanking central monument wall
+  const monW = MAIN_GATE.wallW; // 17.5m (matches collision.ts!)
+  const monH = 2.65;
+  const monD = 1.25;
+  const monWall = new THREE.Mesh(new THREE.BoxGeometry(monW, monH, monD), stoneMidMat);
+  monWall.position.set(0, monH * 0.5, 0);
+  monWall.castShadow = true;
+  monWall.receiveShadow = true;
+  const monPlaque = new THREE.Mesh(new THREE.BoxGeometry(monW - 3.0, 1.55, 0.14), plaqueMat);
+  monPlaque.position.set(0, 1.48, monD * 0.5 + 0.05);
+  const monCap = new THREE.Mesh(new THREE.BoxGeometry(monW + 0.25, 0.18, monD + 0.18), stoneLightMat);
+  monCap.position.set(0, monH + 0.06, 0);
+  // Subtle lower stepped wing extensions flanking monument wall
   for (const sx of [-1, 1]) {
-    const innerPier = new THREE.Mesh(new THREE.BoxGeometry(MAIN_GATE.pierW, MAIN_GATE.pierH, 1.55), mats.stripedPier);
-    innerPier.position.set(sx * (MAIN_GATE.wallW * 0.5 + MAIN_GATE.pierW * 0.5 + 0.1), MAIN_GATE.pierH * 0.5, 0);
-    innerPier.castShadow = true;
-    innerPier.receiveShadow = true;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(MAIN_GATE.pierW + 0.18, 0.18, 1.72), mats.curbStone);
-    cap.position.set(innerPier.position.x, MAIN_GATE.pierH + 0.08, 0);
-    gg.add(innerPier, cap);
-
-    const outerPier = innerPier.clone();
-    outerPier.position.x = sx * (MAIN_GATE.wallW * 0.5 + MAIN_GATE.pierW + MAIN_GATE.openingW);
-    const ocap = cap.clone(); ocap.position.x = outerPier.position.x;
-    gg.add(outerPier, ocap);
-
-    // Silver stainless-steel telescopic scissor-lattice retractable gate (with bottom wheel rollers!)
-    const foldLen = sx === -1 ? 8.4 : 6.4;
-    const gateStart = sx * (MAIN_GATE.wallW * 0.5 + MAIN_GATE.pierW + 0.3);
-    const barCount = Math.floor(foldLen / 0.55);
-    for (let i = 0; i < barCount; i++) {
-      const bx = gateStart + sx * (i * 0.55 + 0.28);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.82, 0.08), mats.steelRailing);
-      post.position.set(bx, 0.96, 0.15);
-      gg.add(post);
-      if (i % 2 === 0) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8).rotateX(Math.PI / 2), mats.blackIronFence);
-        wheel.position.set(bx, 0.07, 0.15);
-        gg.add(wheel);
-      }
-      if (i < barCount - 1) {
-        const d1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.55, 0.05), mats.steelRailing);
-        d1.position.set(bx + sx * 0.27, 0.97, 0.15);
-        d1.rotation.z = 0.36;
-        const d2 = d1.clone();
-        d2.rotation.z = -0.36;
-        gg.add(d1, d2);
-      }
-    }
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(foldLen, 0.1, 0.18), mats.steelRailing);
-    topRail.position.set(gateStart + sx * foldLen * 0.5, 1.88, 0.15);
-    const botRail = topRail.clone(); botRail.position.y = 0.18;
-    gg.add(topRail, botRail);
-
-    // Vehicle barrier gate boom pedestal (道闸) inside carriageway — pivot cleanly at pedestal top!
-    const pedX = sx * (MAIN_GATE.wallW * 0.5 + MAIN_GATE.pierW + MAIN_GATE.openingW - 1.2);
-    const ped = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.05, 0.36), new THREE.MeshStandardMaterial({ color: 0x3b4d63, roughness: 0.4 }));
-    ped.position.set(pedX, 0.52, -1.6);
-    const boomLen = 4.2;
-    const boomGeo = new THREE.BoxGeometry(boomLen, 0.11, 0.06);
-    boomGeo.translate(-sx * boomLen * 0.5, 0, 0);
-    const boom = new THREE.Mesh(
-      boomGeo,
-      mats.barrierStripe
-    );
-    boom.position.set(pedX, 0.96, -1.6);
-    if (sx === 1) boom.rotation.z = -0.82; // east exit arm raised upward cleanly!
-    const ledCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.14, 0.08, 10),
-      new THREE.MeshStandardMaterial({ color: sx === 1 ? 0x2ecc71 : 0xe74c3c, emissive: sx === 1 ? 0x2ecc71 : 0xe74c3c, emissiveIntensity: 0.55 })
-    );
-    ledCap.position.set(pedX, 1.09, -1.6);
-    gg.add(ped, boom, ledCap);
-
-    // Corner granite bollards flanking monument wall
-    for (let k = 0; k < 2; k++) {
-      const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.72, 10), mats.curbStone);
-      bol.position.set(sx * (MAIN_GATE.wallW * 0.5 - 1.2 - k * 3.8), 0.36, 1.75);
-      bol.castShadow = true;
-      gg.add(bol);
-    }
-
-    // Low granite planter troughs framing outer gate piers
-    const pTrough = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.42, 1.3), mats.curbStone);
-    pTrough.position.set(sx * (MAIN_GATE.wallW * 0.5 + MAIN_GATE.pierW + MAIN_GATE.openingW + 1.8), 0.21, 0.4);
-    const pBush = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.58, 0.9), mats.hedgeBurgundy);
-    pBush.position.set(pTrough.position.x, 0.56, 0.4);
-    pBush.castShadow = true;
-    gg.add(pTrough, pBush);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.95, 1.15), stoneMidMat);
+    wing.position.set(sx * (monW * 0.5 + 0.75), 0.975, 0);
+    wing.castShadow = true;
+    gg.add(wing);
   }
+  const monBase = new THREE.Mesh(new THREE.BoxGeometry(monW + 3.2, 0.55, 2.5), stoneLightMat);
+  monBase.position.set(0, -0.22, 0.2);
+  // Low crimson shrub planter bed directly in front of monument wall base
+  const shrubBed = new THREE.Mesh(new THREE.BoxGeometry(monW - 1.2, 0.36, 1.05), mats.curbStone);
+  shrubBed.position.set(0, 0.18, monD * 0.5 + 0.65);
+  const shrubFill = new THREE.Mesh(new THREE.BoxGeometry(monW - 1.8, 0.42, 0.72), mats.hedgeBurgundy);
+  shrubFill.position.set(0, 0.42, monD * 0.5 + 0.65);
+  gg.add(monWall, monPlaque, monCap, monBase, shrubBed, shrubFill);
 
-  // Subtle linear ground-wash uplight bars illuminating dark granite monument wall at dawn/dusk
+  // Subtle linear ground-wash uplight bars at monument base for dawn/dusk
   const uplightMat = new THREE.MeshStandardMaterial({ color: 0x3b3d42, emissive: 0xffd28c, emissiveIntensity: 0.0 });
   mats.windowGlowMats.push(uplightMat);
-  for (const ux of [-6.0, -2.0, 2.0, 6.0]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.18), uplightMat);
-    bar.position.set(ux, 0.08, 0.78);
+  for (const ux of [-5.2, 0.0, 5.2]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.16), uplightMat);
+    bar.position.set(ux, 0.08, monD * 0.5 + 1.24);
     gg.add(bar);
   }
 
-  // Subtle security guard booth (门卫室) set back behind west gate opening
-  const booth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.75, 2.6), mats.coolGreyWall);
-  booth.position.set(-MAIN_GATE.wallW * 0.5 - MAIN_GATE.pierW - MAIN_GATE.openingW - 2.6, 1.38, -2.5);
-  booth.castShadow = true;
-  const boothGlass = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, 2.7), mats.glassCurtain);
-  boothGlass.position.set(booth.position.x, 1.65, booth.position.z);
-  const boothCap = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.25, 3.2), mats.graniteMonument);
-  boothCap.position.set(booth.position.x, 2.86, booth.position.z);
-  gg.add(booth, boothGlass, boothCap);
+  // Helper: yellow/black collapsible scissor barrier (拒马 / 铁马护栏)
+  const addYellowBarrierRow = (x0: number, z0: number, count: number, rotY = 0) => {
+    const bg = new THREE.Group();
+    bg.position.set(x0, 0, z0);
+    bg.rotation.y = rotY;
+    const totalW = count * 1.15;
+    for (let i = 0; i < count; i++) {
+      const bx = -totalW * 0.5 + (i + 0.5) * 1.15;
+      for (const s of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.18, 0.07), yellowBarrierMat);
+        leg.position.set(bx + s * 0.28, 0.56, 0);
+        leg.rotation.z = s * 0.28;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.12, 0.06), blackBarrierMat);
+        bar.position.set(bx, 0.56, 0);
+        bar.rotation.z = s * 0.42;
+        bg.add(leg, bar);
+      }
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, 0.55), blackBarrierMat);
+      foot.position.set(bx, 0.04, 0);
+      bg.add(foot);
+    }
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.12, 0.09), yellowBarrierMat);
+    topBar.position.set(0, 1.05, 0);
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.10, 0.09), yellowBarrierMat);
+    botBar.position.set(0, 0.24, 0);
+    bg.add(topBar, botBar);
+    gg.add(bg);
+  };
+
+  // Yellow collapsible barriers strictly along east vehicle lane (leaving monument plaque unobstructed per video k01!)
+  addYellowBarrierRow(19.6, 3.4, 7, 0);
+
+  // Blue "出口" exit lane sign beside west retractable gate (video k_gate_yellow!)
+  {
+    const exc = document.createElement('canvas');
+    exc.width = 256; exc.height = 192;
+    const ectx = exc.getContext('2d')!;
+    ectx.fillStyle = '#1b5fa8';
+    ectx.fillRect(0, 0, 256, 192);
+    ectx.strokeStyle = '#ffffff';
+    ectx.lineWidth = 10;
+    ectx.strokeRect(10, 10, 236, 172);
+    ectx.fillStyle = '#ffffff';
+    ectx.font = 'bold 96px "Noto Sans SC", sans-serif';
+    ectx.textAlign = 'center';
+    ectx.textBaseline = 'middle';
+    ectx.fillText('出口', 128, 98);
+    const exTex = new THREE.CanvasTexture(exc);
+    exTex.colorSpace = THREE.SRGBColorSpace;
+    exTex.anisotropy = aniso;
+    const exSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.92, 0.70),
+      new THREE.MeshStandardMaterial({ map: exTex, roughness: 0.42, side: THREE.DoubleSide })
+    );
+    exSign.position.set(-10.2, 1.48, 0.85);
+    const exPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.55, 6), mats.steelRailing);
+    exPost.position.set(-10.2, 0.775, 0.83);
+    gg.add(exSign, exPost);
+  }
+
+  // Reflective granite sphere bollards (石球 with red stripe dots) along rounded front apron + 2 cones (photo 1 & 2)
+  const redDotMat = new THREE.MeshStandardMaterial({ color: 0xcc2c24, roughness: 0.45 });
+  const coneMat = new THREE.MeshStandardMaterial({ color: 0xe66224, roughness: 0.55 });
+  const addSphereBollard = (sx: number, sz: number) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), stoneLightMat);
+    ball.position.set(sx, 0.30, sz);
+    ball.castShadow = true;
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.315, 0.025, 6, 16), redDotMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.set(sx, 0.34, sz);
+    const bPad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.08, 10), stoneMidMat);
+    bPad.position.set(sx, 0.04, sz);
+    gg.add(ball, band, bPad);
+  };
+  for (const [bx, bz] of [
+    [-7.6, 4.4], [-4.8, 4.9], [-1.8, 5.1], [1.4, 5.1], [4.6, 4.9], [7.6, 4.4], [9.4, 2.8],
+    [-9.8, 3.2], [11.6, 1.8], [13.5, 4.2], [15.4, 4.2],
+  ]) {
+    addSphereBollard(bx, bz);
+  }
+  for (const [cx, cz] of [[-8.6, 3.8], [6.6, 4.6], [14.8, 5.2]]) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.62, 8), coneMat);
+    cone.position.set(cx, 0.31, cz);
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.12, 8), mats.whiteCornice);
+    stripe.position.set(cx, 0.34, cz);
+    gg.add(cone, stripe);
+  }
+
+  // 3. West side (-X): red/white retractable gate + low stone piers + "安全保卫和学生处" guard canopy & beige umbrella (photo 2)
+  const wPierL = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.15, 1.45), stoneMidMat);
+  wPierL.position.set(-19.4, 1.075, 0);
+  wPierL.castShadow = true;
+  const wPierCap = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.16, 1.62), stoneLightMat);
+  wPierCap.position.set(-19.4, 2.22, 0);
+  gg.add(wPierL, wPierCap);
+
+  const redGateMat = new THREE.MeshStandardMaterial({ color: 0xc22f2b, roughness: 0.4, metalness: 0.35 });
+  const gateSpan = 8.4;
+  for (let i = 0; i < 14; i++) {
+    const gx = -18.3 + i * (gateSpan / 13);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.55, 0.08), i % 2 === 0 ? mats.steelRailing : redGateMat);
+    post.position.set(gx, 0.80, 0.1);
+    gg.add(post);
+  }
+  const wTopR = new THREE.Mesh(new THREE.BoxGeometry(gateSpan, 0.10, 0.16), redGateMat);
+  wTopR.position.set(-14.1, 1.56, 0.1);
+  const wBotR = new THREE.Mesh(new THREE.BoxGeometry(gateSpan, 0.10, 0.16), mats.steelRailing);
+  wBotR.position.set(-14.1, 0.18, 0.1);
+  gg.add(wTopR, wBotR);
+
+  // "安全保卫和学生处" grey security pavilion on far west (-X) + beige square umbrella (exact 6.67:1 canvas!)
+  const wHouse = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.35, 3.8), stoneLightMat);
+  wHouse.position.set(-23.6, 1.675, -0.4);
+  wHouse.castShadow = true;
+  const wEave = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.24, 4.3), stoneMidMat);
+  wEave.position.set(-23.6, 3.42, -0.4);
+  const wWin = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.25, 0.12), mats.glassCurtain);
+  wWin.position.set(-23.2, 1.65, 1.52);
+  const wsc = document.createElement('canvas');
+  wsc.width = 1024; wsc.height = 154;
+  const wsctx = wsc.getContext('2d')!;
+  wsctx.fillStyle = '#2d3338';
+  wsctx.font = 'bold 92px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  wsctx.textAlign = 'center';
+  wsctx.textBaseline = 'middle';
+  wsctx.fillText('安全保卫和学生处', 512, 80);
+  const wsTex = new THREE.CanvasTexture(wsc);
+  wsTex.colorSpace = THREE.SRGBColorSpace;
+  wsTex.anisotropy = aniso;
+  const wSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.8, 0.72),
+    new THREE.MeshStandardMaterial({ map: wsTex, transparent: true, alphaTest: 0.25, roughness: 0.45 })
+  );
+  wSign.position.set(-23.8, 2.86, 1.54);
+  gg.add(wHouse, wEave, wWin, wSign);
+
+  // Beige square umbrella beside west security pavilion (photo 2 left!)
+  const umbClothMat = new THREE.MeshStandardMaterial({ color: 0xc2b7a2, roughness: 0.88, side: THREE.DoubleSide });
+  const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.65, 8), blackBarrierMat);
+  uPole.position.set(-20.4, 1.32, 2.25);
+  const uCanopy = new THREE.Mesh(new THREE.ConeGeometry(2.0, 0.58, 4), umbClothMat);
+  uCanopy.position.set(-20.4, 2.52, 2.25);
+  uCanopy.rotation.y = Math.PI * 0.25;
+  uCanopy.castShadow = true;
+  gg.add(uPole, uCanopy);
+
+  // 4. East side (+X, Hotel side): Welcome Banner + Blue Speed Limit 25 Sign + Grey Guard Booth + "P" A-frame + Pink-Pier Fence (photo 1 & 2)
+  const wbc = document.createElement('canvas');
+  wbc.width = 1024; wbc.height = 172;
+  const wbctx = wbc.getContext('2d')!;
+  const wbGrad = wbctx.createLinearGradient(0, 0, 1024, 172);
+  wbGrad.addColorStop(0, '#1e6e9e');
+  wbGrad.addColorStop(0.55, '#3b96b8');
+  wbGrad.addColorStop(1, '#26787e');
+  wbctx.fillStyle = wbGrad;
+  wbctx.fillRect(0, 0, 1024, 172);
+  wbctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  wbctx.lineWidth = 6;
+  wbctx.strokeRect(8, 8, 1008, 156);
+  wbctx.fillStyle = '#ffffff';
+  wbctx.font = 'bold 76px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  wbctx.textAlign = 'center';
+  wbctx.textBaseline = 'middle';
+  wbctx.fillText('重庆旅游职业学院欢迎您', 512, 88);
+  const wbTex = new THREE.CanvasTexture(wbc);
+  wbTex.colorSpace = THREE.SRGBColorSpace;
+  wbTex.anisotropy = aniso;
+  const welcomeSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(9.2, 1.55),
+    new THREE.MeshStandardMaterial({ map: wbTex, roughness: 0.55, side: THREE.DoubleSide })
+  );
+  welcomeSign.position.set(14.8, 1.05, -3.2);
+  const wPost1 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.9, 6), mats.steelRailing);
+  wPost1.position.set(10.6, 0.95, -3.2);
+  const wPost2 = wPost1.clone(); wPost2.position.x = 19.0;
+  gg.add(welcomeSign, wPost1, wPost2);
+
+  // Blue "25" campus speed-limit sign near east vehicle entry lane (exact square 256x256!)
+  const spc = document.createElement('canvas');
+  spc.width = 256; spc.height = 256;
+  const spctx = spc.getContext('2d')!;
+  spctx.fillStyle = '#1f5fa6';
+  spctx.fillRect(0, 0, 256, 256);
+  spctx.strokeStyle = '#ffffff';
+  spctx.lineWidth = 10;
+  spctx.strokeRect(12, 12, 232, 232);
+  spctx.fillStyle = '#f8fafc';
+  spctx.beginPath(); spctx.arc(128, 114, 72, 0, Math.PI * 2); spctx.fill();
+  spctx.strokeStyle = '#222b36';
+  spctx.lineWidth = 6;
+  spctx.stroke();
+  spctx.fillStyle = '#1e242c';
+  spctx.font = 'bold 82px "Noto Sans SC", sans-serif';
+  spctx.textAlign = 'center';
+  spctx.textBaseline = 'middle';
+  spctx.fillText('25', 128, 118);
+  spctx.fillStyle = '#ffffff';
+  spctx.font = 'bold 34px "Noto Sans SC", sans-serif';
+  spctx.fillText('限 速', 128, 214);
+  const spTex = new THREE.CanvasTexture(spc);
+  spTex.colorSpace = THREE.SRGBColorSpace;
+  spTex.anisotropy = aniso;
+  const spdSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.86, 0.86),
+    new THREE.MeshStandardMaterial({ map: spTex, roughness: 0.42, side: THREE.DoubleSide })
+  );
+  spdSign.position.set(10.8, 1.58, -0.8);
+  const spdPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 6), mats.steelRailing);
+  spdPost.position.set(10.8, 0.95, -0.82);
+  gg.add(spdSign, spdPost);
+
+  // East Guard Booth (门卫室: sleek grey rectangular flat-roof house + framed windows + roof AC unit, photo 1 exact!)
+  const eBx = 18.6;
+  const eBz = -0.8;
+  const eBooth = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.95, 3.6), stoneLightMat);
+  eBooth.position.set(eBx, 1.475, eBz);
+  eBooth.castShadow = true; eBooth.receiveShadow = true;
+  const eBase = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.42, 3.72), stoneMidMat);
+  eBase.position.set(eBx, 0.21, eBz);
+  const eRoof = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.28, 4.3), stoneMidMat);
+  eRoof.position.set(eBx, 3.05, eBz);
+  eRoof.castShadow = true;
+  const eGlassMat = new THREE.MeshStandardMaterial({ color: 0x3f5466, roughness: 0.16, metalness: 0.55 });
+  const eWinS = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.15, 0.10), eGlassMat);
+  eWinS.position.set(eBx + 0.85, 1.62, eBz + 1.81);
+  const eWinSFrameT = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.08, 0.14), mats.whiteCornice);
+  eWinSFrameT.position.set(eBx + 0.85, 2.20, eBz + 1.81);
+  const eWinSFrameB = eWinSFrameT.clone(); eWinSFrameB.position.y = 1.04;
+  const eWinSFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.24, 0.14), mats.whiteCornice);
+  eWinSFrameL.position.set(eBx + 0.85 - 1.08, 1.62, eBz + 1.81);
+  const eWinSFrameR = eWinSFrameL.clone(); eWinSFrameR.position.x = eBx + 0.85 + 1.08;
+  const eWinSMul = eWinSFrameL.clone(); eWinSMul.position.x = eBx + 0.85;
+  const eWinW = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.15, 1.8), eGlassMat);
+  eWinW.position.set(eBx - 2.61, 1.62, eBz + 0.2);
+  const eWinWMul = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.24, 0.08), mats.whiteCornice);
+  eWinWMul.position.set(eBx - 2.61, 1.62, eBz + 0.2);
+  const eDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.1, 0.95), blackBarrierMat);
+  eDoor.position.set(eBx - 2.61, 1.05, eBz - 0.9);
+  const eAc = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 0.36), mats.whiteCornice);
+  eAc.position.set(eBx + 1.65, 3.47, eBz + 0.85);
+  gg.add(eBooth, eBase, eRoof, eWinS, eWinSFrameT, eWinSFrameB, eWinSFrameL, eWinSFrameR, eWinSMul, eWinW, eWinWMul, eDoor, eAc);
+
+  // Leaning blue "P" parking A-frame sign in front of east guard house (photo 1, exact 256x340 aspect!)
+  const pc = document.createElement('canvas');
+  pc.width = 256; pc.height = 340;
+  const pctx = pc.getContext('2d')!;
+  pctx.fillStyle = '#1b62b8';
+  pctx.fillRect(0, 0, 256, 340);
+  pctx.strokeStyle = '#ffffff';
+  pctx.lineWidth = 10;
+  pctx.strokeRect(12, 12, 232, 316);
+  pctx.fillStyle = '#ffffff';
+  pctx.font = 'bold 186px "Noto Sans SC", sans-serif';
+  pctx.textAlign = 'center';
+  pctx.textBaseline = 'middle';
+  pctx.fillText('P', 128, 138);
+  pctx.fillRect(28, 252, 200, 56);
+  pctx.fillStyle = '#1b62b8';
+  pctx.font = 'bold 30px "Noto Sans SC", sans-serif';
+  pctx.fillText('外来车辆停放', 128, 281);
+  const pTex = new THREE.CanvasTexture(pc);
+  pTex.colorSpace = THREE.SRGBColorSpace;
+  pTex.anisotropy = aniso;
+  const pSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.72, 0.96),
+    new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.42, side: THREE.DoubleSide })
+  );
+  pSign.position.set(eBx - 2.1, 0.50, eBz + 2.55);
+  pSign.rotation.x = -0.22;
+  const pLeg = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.05), mats.steelRailing);
+  pLeg.position.set(eBx - 2.1, 0.46, eBz + 2.34);
+  pLeg.rotation.x = 0.22;
+  gg.add(pSign, pLeg);
+
+  // Pale-pink stone piers & vertical iron picket perimeter fence running east behind yellow barriers (photo 1!)
+  for (let i = 0; i < 6; i++) {
+    const fx = 21.8 + i * 5.2;
+    const fPier = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.45, 0.68), pinkPierMat);
+    fPier.position.set(fx, 1.225, 0.4);
+    fPier.castShadow = true;
+    const fCap = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.14, 0.82), stoneLightMat);
+    fCap.position.set(fx, 2.50, 0.4);
+    gg.add(fPier, fCap);
+    if (i < 5) {
+      const lowWall = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.72, 0.34), pinkPierMat);
+      lowWall.position.set(fx + 2.6, 0.36, 0.4);
+      const railT = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.08), mats.steelRailing);
+      railT.position.set(fx + 2.6, 2.15, 0.4);
+      const railB = railT.clone(); railB.position.y = 0.82;
+      gg.add(lowWall, railT, railB);
+      for (let p = 0; p < 11; p++) {
+        const picket = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.38, 6), mats.steelRailing);
+        picket.position.set(fx + 0.52 + p * 0.41, 1.48, 0.4);
+        gg.add(picket);
+      }
+    }
+  }
+
+  // Vehicle barrier gate boom pedestal inside east entry lane
+  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.05, 0.36), new THREE.MeshStandardMaterial({ color: 0x3b4d63, roughness: 0.4 }));
+  ped.position.set(14.8, 0.52, -0.5);
+  const boomGeo = new THREE.BoxGeometry(4.2, 0.11, 0.06);
+  boomGeo.translate(-2.1, 0, 0);
+  const boom = new THREE.Mesh(boomGeo, mats.barrierStripe);
+  boom.position.set(14.8, 0.96, -0.5);
+  boom.rotation.z = -0.82;
+  gg.add(ped, boom);
 
   batchStaticGroup(gg, scene);
 }
@@ -2063,7 +3181,7 @@ export function buildAllBuildings(
         }
         break;
       case 'grandstand':
-        buildGrandstand(b, g, mats);
+        buildGrandstand(b, g, mats, aniso);
         break;
       case 'northTraining': {
         addSkirt(g, b.w, b.d, mats, 5.5);
@@ -2199,9 +3317,20 @@ export function buildAllBuildings(
         mesh.position.y = b.height * 0.5;
         mesh.castShadow = castShadow;
         mesh.receiveShadow = true;
-        const rf = new THREE.Mesh(new THREE.BoxGeometry(b.w - 0.8, 0.9, b.d - 0.8), mats.darkRoofMetal);
-        rf.position.y = b.height + 0.25;
-        g.add(mesh, rf);
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.65, 1.05, b.d + 0.65), mats.whiteCornice);
+        crown.position.y = b.height + 0.28;
+        const rf = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.56, 2.4, b.d * 0.52), mats.coolGreyWall);
+        rf.position.y = b.height + 1.4;
+        const rfCap = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.60, 0.35, b.d * 0.56), mats.darkRoofMetal);
+        rfCap.position.y = b.height + 2.75;
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, b.height, 0.95), mats.whiteCornice);
+            pier.position.set(sx * (b.w * 0.5 - 0.1), b.height * 0.5, sz * (b.d * 0.5 - 0.1));
+            g.add(pier);
+          }
+        }
+        g.add(mesh, crown, rf, rfCap);
         break;
       }
       case 'citySlab': {
@@ -2243,7 +3372,6 @@ export function buildAllBuildings(
   };
 
   for (const b of CAMPUS_BUILDINGS) buildOne(b, true);
-  for (const c of CITY_BUILDINGS) buildOne(c, false);
 
   // Build 3-story open grey colonnade skybridges cleanly connecting 第一↔第二↔第三教学楼 (B20a-c)!
   // Exact 3 horizontal white tubular rails per floor & thick grey piers matching gaokao_1551083269_full.jpg!
@@ -2307,12 +3435,19 @@ export function buildAllBuildings(
     root.add(sg);
   }
 
-  // Secondary campus gates: 西门 (vehicle/courier entrance) & 东门 (shops entrance)
+  // Secondary campus gates: 西门 (vehicle/courier entrance) & 东门 (1:1 real-photo pedestrian gate)
   for (const sgDef of SECONDARY_GATES) {
     const gy = hf.getHeight(sgDef.x, sgDef.z);
     const gg = new THREE.Group();
     gg.position.set(sgDef.x, gy, sgDef.z);
     gg.rotation.y = rotYFromCw(sgDef.rotDeg);
+
+    if (sgDef.id === 'G03') {
+      buildEastGate(gg, mats, aniso);
+      root.add(gg);
+      continue;
+    }
+
     for (const sx of [-1, 1]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(1.45, 3.6, 1.45), mats.stripedPier);
       pier.position.set(sx * (sgDef.width * 0.5), 1.8, 0);
@@ -2336,4 +3471,388 @@ export function buildAllBuildings(
   buildMainGate(scene, hf, mats, aniso);
   batchStaticGroup(root, scene);
   return { solarAnchors, acAnchors };
+}
+
+/**
+ * 1:1 reconstruction of 东门 (G03) from user-provided photo (looking from outside -Z inward +Z):
+ * - Left (+X south): yellow express parcel cabinet with rain canopy + stainless 4-tier food-delivery rack full of bags
+ * - Center-left: flat-roofed Security Booth (light panel left facade, 3 brick-red pilasters + 2 narrow windows, right walk-through portal, roof AC & CCTV)
+ * - Right (-X north): light mint floor strip, 4 stainless face-scan turnstiles w/ core-value placards, 2 beige market umbrellas, granite sphere bollards
+ * - Foreground (-Z outside apron): yellow diamond-hatched No-Parking zone over asphalt
+ */
+function buildEastGate(gg: THREE.Group, mats: PbrMaterialSet, aniso: number) {
+  // Deep concrete plinth skirt anchoring East Gate cleanly into elevated 12.8m east ridge
+  const apronBase = new THREE.Mesh(new THREE.BoxGeometry(16.2, 8.0, 10.6), mats.retainingWall);
+  apronBase.position.set(0.4, -4.00, -0.4);
+  apronBase.receiveShadow = true;
+  gg.add(apronBase);
+
+  // 1. Yellow diamond-hatched no-parking apron texture (-Z outside facing street)
+  const yc = document.createElement('canvas');
+  yc.width = 512; yc.height = 256;
+  const yctx = yc.getContext('2d')!;
+  yctx.fillStyle = '#3f444a';
+  yctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 4500; i++) {
+    const v = 50 + ((i * 47) % 28);
+    yctx.fillStyle = `rgba(${v},${v + 2},${v + 4},0.35)`;
+    yctx.fillRect((i * 197) % 512, (i * 89) % 256, 2, 2);
+  }
+  yctx.strokeStyle = 'rgba(232,194,76,0.88)';
+  yctx.lineWidth = 7;
+  yctx.strokeRect(10, 10, 492, 236);
+  yctx.save();
+  yctx.beginPath(); yctx.rect(10, 10, 492, 236); yctx.clip();
+  yctx.lineWidth = 6;
+  for (let d = -260; d <= 780; d += 56) {
+    yctx.beginPath(); yctx.moveTo(d, 0); yctx.lineTo(d + 256, 256); yctx.stroke();
+    yctx.beginPath(); yctx.moveTo(d, 256); yctx.lineTo(d + 256, 0); yctx.stroke();
+  }
+  yctx.restore();
+  const yTex = new THREE.CanvasTexture(yc);
+  yTex.colorSpace = THREE.SRGBColorSpace;
+  yTex.anisotropy = aniso;
+  const yellowGrid = new THREE.Mesh(
+    new THREE.PlaneGeometry(14.8, 5.4).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ map: yTex, roughness: 0.86, polygonOffset: true, polygonOffsetFactor: -2 })
+  );
+  yellowGrid.position.set(0.6, 0.03, -3.5);
+  yellowGrid.receiveShadow = true;
+  gg.add(yellowGrid);
+
+  // Light seafoam-mint anti-slip pedestrian floor strip under turnstiles (-X north)
+  const mintFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.8, 4.2).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0x89b3a3, roughness: 0.82, polygonOffset: true, polygonOffsetFactor: -3 })
+  );
+  mintFloor.position.set(-3.9, 0.035, 0.2);
+  mintFloor.receiveShadow = true;
+  gg.add(mintFloor);
+
+  // 2. Local textures for Security Booth panels & brick-red pilasters
+  const pc = document.createElement('canvas');
+  pc.width = 256; pc.height = 256;
+  const pctx = pc.getContext('2d')!;
+  pctx.fillStyle = '#e5e7e6';
+  pctx.fillRect(0, 0, 256, 256);
+  pctx.strokeStyle = 'rgba(130,136,142,0.55)';
+  pctx.lineWidth = 3;
+  for (let y = 0; y <= 256; y += 64) {
+    pctx.beginPath(); pctx.moveTo(0, y); pctx.lineTo(256, y); pctx.stroke();
+  }
+  for (let x = 0; x <= 256; x += 128) {
+    pctx.beginPath(); pctx.moveTo(x, 0); pctx.lineTo(x, 256); pctx.stroke();
+  }
+  const panelTex = new THREE.CanvasTexture(pc);
+  panelTex.colorSpace = THREE.SRGBColorSpace;
+  panelTex.anisotropy = aniso;
+  const boothPanelMat = new THREE.MeshStandardMaterial({ map: panelTex, roughness: 0.56, metalness: 0.08 });
+
+  const brc = document.createElement('canvas');
+  brc.width = 128; brc.height = 128;
+  const brctx = brc.getContext('2d')!;
+  brctx.fillStyle = '#9f4139';
+  brctx.fillRect(0, 0, 128, 128);
+  brctx.strokeStyle = 'rgba(218,196,184,0.34)';
+  brctx.lineWidth = 2;
+  for (let row = 0; row < 8; row++) {
+    const ry = row * 16;
+    brctx.beginPath(); brctx.moveTo(0, ry); brctx.lineTo(128, ry); brctx.stroke();
+    const off = (row % 2) * 16;
+    for (let x = off; x < 128; x += 32) {
+      brctx.beginPath(); brctx.moveTo(x, ry); brctx.lineTo(x, ry + 16); brctx.stroke();
+    }
+  }
+  const brickTex = new THREE.CanvasTexture(brc);
+  brickTex.colorSpace = THREE.SRGBColorSpace;
+  brickTex.wrapS = brickTex.wrapT = THREE.RepeatWrapping;
+  brickTex.repeat.set(1, 3);
+  brickTex.anisotropy = aniso;
+  const brickRedMat = new THREE.MeshStandardMaterial({
+    map: brickTex,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const darkInteriorMat = new THREE.MeshStandardMaterial({ color: 0x5c636b, roughness: 0.88 });
+  const roofDarkMat = new THREE.MeshStandardMaterial({ color: 0x454947, roughness: 0.92 });
+  const steelMat = mats.steelRailing;
+
+  // 3. Security Booth (保安亭: centered at x=+2.7, z=0.5, width=6.0m, depth=3.8m, height=3.1m)
+  const bx = 2.7;
+  const bz = 0.5;
+  const bw = 6.0;
+  const bd = 3.8;
+  const bh = 3.05;
+
+  // Back wall (+Z campus side) & left side wall (+X south) & recessed roof slab
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.28), boothPanelMat);
+  backWall.position.set(bx, bh * 0.5, bz + bd * 0.5 - 0.14);
+  backWall.castShadow = true; backWall.receiveShadow = true;
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, bh, bd), boothPanelMat);
+  leftWall.position.set(bx + bw * 0.5 - 0.14, bh * 0.5, bz);
+  leftWall.castShadow = true; leftWall.receiveShadow = true;
+  // Side slit window on left (+X) wall
+  const leftWin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.1, 0.9), mats.glassCurtain);
+  leftWin.position.set(bx + bw * 0.5 - 0.14, 1.65, bz + 0.1);
+  // Inner partition wall separating enclosed room from open walk-through portal on the right (-X)
+  const midWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, bh, bd - 0.3), boothPanelMat);
+  midWall.position.set(bx - 1.05, bh * 0.5, bz);
+  // Mid-slate interior back wall inside walk-through check bay so guard stands out clearly
+  const portalBack = new THREE.Mesh(new THREE.BoxGeometry(1.85, bh - 0.1, 0.12), darkInteriorMat);
+  portalBack.position.set(bx - 2.02, (bh - 0.1) * 0.5, bz + 0.65);
+
+  // Outer front facade (-Z street side): left panel cladding + 3 brick-red pilasters + 2 narrow glass windows + right portal!
+  const frontLeftPanel = new THREE.Mesh(new THREE.BoxGeometry(2.65, bh, 0.26), boothPanelMat);
+  frontLeftPanel.position.set(bx + 1.68, bh * 0.5, bz - bd * 0.5 + 0.13);
+  frontLeftPanel.castShadow = true; frontLeftPanel.receiveShadow = true;
+
+  // 3 brick-red pilasters flanking 2 vertical slit windows (matches photo exact!)
+  for (const pxOff of [0.22, -0.35, -0.92]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.28, bh, 0.30), brickRedMat);
+    pil.position.set(bx + pxOff, bh * 0.5, bz - bd * 0.5 + 0.14);
+    pil.castShadow = true;
+    gg.add(pil);
+  }
+  for (const wxOff of [-0.065, -0.635]) {
+    const slitWin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.25, 0.12), mats.glassCurtain);
+    slitWin.position.set(bx + wxOff, 1.38, bz - bd * 0.5 + 0.14);
+    gg.add(slitWin);
+  }
+  // Right outer corner brick-red pillar framing walk-through archway + brick-red fascia header above windows & doorway
+  const rightCornerPil = new THREE.Mesh(new THREE.BoxGeometry(0.34, bh, 0.34), brickRedMat);
+  rightCornerPil.position.set(bx - bw * 0.5 + 0.17, bh * 0.5, bz - bd * 0.5 + 0.16);
+  rightCornerPil.castShadow = true;
+  const rightRearPil = rightCornerPil.clone();
+  rightRearPil.position.z = bz + bd * 0.5 - 0.17;
+  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.42, 0.32), brickRedMat);
+  frontHeader.position.set(bx - 1.30, bh - 0.21, bz - bd * 0.5 + 0.15);
+  const rightBeam = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, bd), brickRedMat);
+  rightBeam.position.set(bx - bw * 0.5 + 0.17, bh - 0.21, bz);
+
+  // Dark security guard silhouette + red armband + desk inside the right walk-through portal
+  const guardMat = new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.85 });
+  const guardBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.05, 0.26), guardMat);
+  guardBody.position.set(bx - 1.98, 1.15, bz - 0.15);
+  const guardArmband = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.28), new THREE.MeshStandardMaterial({ color: 0xcc2c24, roughness: 0.55 }));
+  guardArmband.position.set(bx - 1.74, 1.36, bz - 0.15);
+  const guardHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshStandardMaterial({ color: 0x26262a, roughness: 0.7 }));
+  guardHead.position.set(bx - 1.98, 1.76, bz - 0.15);
+  const guardDesk = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 0.48), new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.6 }));
+  guardDesk.position.set(bx - 2.02, 0.44, bz - 0.55);
+
+  // Recessed flat concrete roof & parapet coping
+  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.2, 0.22, bd - 0.2), roofDarkMat);
+  roofSlab.position.set(bx, bh - 0.12, bz);
+  roofSlab.receiveShadow = true;
+  const pH = 0.44;
+  const pF = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.14, pH, 0.24), boothPanelMat);
+  pF.position.set(bx, bh + pH * 0.5 - 0.05, bz - bd * 0.5 + 0.06);
+  const pB = pF.clone(); pB.position.z = bz + bd * 0.5 - 0.06;
+  const pL = new THREE.Mesh(new THREE.BoxGeometry(0.24, pH, bd + 0.14), boothPanelMat);
+  pL.position.set(bx + bw * 0.5 - 0.06, bh + pH * 0.5 - 0.05, bz);
+  const pR = pL.clone(); pR.position.x = bx - bw * 0.5 + 0.06;
+
+  // Rooftop AC outdoor unit (visible above parapet) + 2 sleek angled white bullet CCTV cameras
+  const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.62, 0.36), new THREE.MeshStandardMaterial({ color: 0xe6e8e8, roughness: 0.48 }));
+  acBox.position.set(bx + 1.55, bh + 0.42, bz - bd * 0.5 + 0.52);
+  const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.38, 12).rotateX(Math.PI / 2), mats.blackIronFence);
+  acFan.position.copy(acBox.position);
+  for (const cx of [bx + 2.85, bx - 0.15]) {
+    const camMount = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.10), mats.whiteCornice);
+    camMount.position.set(cx, bh + 0.20, bz - bd * 0.5 - 0.08);
+    const camArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.28, 6).rotateX(Math.PI / 2), steelMat);
+    camArm.position.set(cx, bh + 0.18, bz - bd * 0.5 - 0.20);
+    const camHead = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.28, 8).rotateX(Math.PI / 2), mats.whiteCornice);
+    camHead.position.set(cx, bh + 0.15, bz - bd * 0.5 - 0.32);
+    camHead.rotation.x = 0.28;
+    const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.04, 8).rotateX(Math.PI / 2), mats.blackIronFence);
+    camLens.position.set(cx, bh + 0.11, bz - bd * 0.5 - 0.45);
+    camLens.rotation.x = 0.28;
+    gg.add(camMount, camArm, camHead, camLens);
+  }
+  gg.add(
+    backWall, leftWall, leftWin, midWall, portalBack,
+    frontLeftPanel, rightCornerPil, rightRearPil, frontHeader, rightBeam,
+    guardBody, guardArmband, guardHead, guardDesk,
+    roofSlab, pF, pB, pL, pR, acBox, acFan
+  );
+
+  // 4. Stainless-steel 4-tier Food Delivery Rack (外卖架) packed against left front booth wall (+X side)
+  const rx = bx + 1.55;
+  const rz = bz - bd * 0.5 - 0.48;
+  const rw = 3.15;
+  const rh = 2.08;
+  const rd = 0.62;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, rh, 0.06), steelMat);
+      post.position.set(rx + sx * (rw * 0.48), rh * 0.5, rz + sz * (rd * 0.45));
+      gg.add(post);
+    }
+  }
+  const rackBack = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, 0.05), new THREE.MeshStandardMaterial({ color: 0x8f969c, roughness: 0.45, metalness: 0.55 }));
+  rackBack.position.set(rx, rh * 0.5, rz + rd * 0.46);
+  const rackTop = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.16, 0.07, rd + 0.18), steelMat);
+  rackTop.position.set(rx, rh + 0.03, rz - 0.04);
+  gg.add(rackBack, rackTop);
+
+  // 4 horizontal shelves + dense colorful takeout bags & white receipt slips (matches real photo!)
+  const bagColors = [0xf2f0eb, 0xd8b689, 0xd8463e, 0xe8bc42, 0x7cb68e, 0x6ea6d4, 0xe89eb2, 0x3b444e, 0xffffff, 0xc87442];
+  const bagMats = bagColors.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78 }));
+  const slipMat = new THREE.MeshBasicMaterial({ color: 0xfafaf8 });
+  for (let tier = 0; tier < 4; tier++) {
+    const sy = 0.34 + tier * 0.46;
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(rw - 0.04, 0.04, rd), steelMat);
+    shelf.position.set(rx, sy, rz);
+    gg.add(shelf);
+    const bagCount = 11;
+    for (let b = 0; b < bagCount; b++) {
+      const seed = tier * 31 + b * 17;
+      if (seed % 7 === 0) continue; // natural gaps
+      const bw2 = 0.18 + (seed % 4) * 0.025;
+      const bh2 = 0.24 + (seed % 3) * 0.045;
+      const bd2 = 0.22 + (seed % 2) * 0.06;
+      const bx2 = rx - rw * 0.42 + b * ((rw * 0.84) / (bagCount - 1));
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(bw2, bh2, bd2), bagMats[seed % bagMats.length]);
+      bag.position.set(bx2, sy + 0.02 + bh2 * 0.5, rz - 0.06 + ((seed % 3) - 1) * 0.05);
+      bag.rotation.y = ((seed % 5) - 2) * 0.14;
+      gg.add(bag);
+      if (seed % 3 !== 0) {
+        const slip = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.14), slipMat);
+        slip.position.set(bx2 + 0.02, sy + bh2 * 0.52, rz - bd2 * 0.5 - 0.11);
+        slip.rotation.y = Math.PI;
+        gg.add(slip);
+      }
+    }
+  }
+
+  // 5. Yellow Express Parcel Locker Cabinet (快递柜) on the far left (+X side of takeout rack)
+  const lc = document.createElement('canvas');
+  lc.width = 256; lc.height = 256;
+  const lctx = lc.getContext('2d')!;
+  lctx.fillStyle = '#e2c643';
+  lctx.fillRect(0, 0, 256, 256);
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 4; c++) {
+      lctx.fillStyle = (r === 2 && c === 1) ? '#232830' : '#f3eed3';
+      lctx.fillRect(c * 60 + 12, r * 38 + 16, 48, 30);
+      lctx.strokeStyle = '#8a7420';
+      lctx.lineWidth = 3;
+      lctx.strokeRect(c * 60 + 12, r * 38 + 16, 48, 30);
+    }
+  }
+  const lockerTex = new THREE.CanvasTexture(lc);
+  lockerTex.colorSpace = THREE.SRGBColorSpace;
+  lockerTex.anisotropy = aniso;
+  const lockerMat = new THREE.MeshStandardMaterial({ map: lockerTex, roughness: 0.42, metalness: 0.15 });
+  const yellowTrimMat = new THREE.MeshStandardMaterial({ color: 0xdec242, roughness: 0.48, metalness: 0.18 });
+  const lockerX = rx + rw * 0.5 + 1.05;
+  const locker = new THREE.Mesh(
+    new THREE.BoxGeometry(1.75, 2.08, 0.72),
+    [yellowTrimMat, yellowTrimMat, yellowTrimMat, yellowTrimMat, yellowTrimMat, lockerMat]
+  );
+  locker.position.set(lockerX, 1.04, rz);
+  locker.castShadow = true;
+  const lockerCanopy = new THREE.Mesh(
+    new THREE.BoxGeometry(1.98, 0.08, 1.38),
+    new THREE.MeshStandardMaterial({ color: 0xe6d162, roughness: 0.36, transparent: true, opacity: 0.88 })
+  );
+  lockerCanopy.position.set(lockerX, 2.26, rz - 0.16);
+  lockerCanopy.rotation.x = -0.18;
+  gg.add(locker, lockerCanopy);
+
+  // 6. Stainless Face-Scan Turnstile Row (4 pedestrian lanes on right/-X side)
+  const makeCoreValuePlacard = (topLine: string, botLine: string) => {
+    const vc = document.createElement('canvas');
+    vc.width = 128; vc.height = 300;
+    const vctx = vc.getContext('2d')!;
+    vctx.fillStyle = '#9e2624';
+    vctx.fillRect(0, 0, 128, 300);
+    vctx.strokeStyle = 'rgba(248,240,224,0.65)';
+    vctx.lineWidth = 6;
+    vctx.strokeRect(8, 8, 112, 284);
+    vctx.fillStyle = '#faf4e6';
+    vctx.font = 'bold 46px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+    vctx.textAlign = 'center';
+    vctx.textBaseline = 'middle';
+    vctx.fillText(topLine, 64, 96);
+    vctx.fillText(botLine, 64, 204);
+    const vt = new THREE.CanvasTexture(vc);
+    vt.colorSpace = THREE.SRGBColorSpace;
+    vt.anisotropy = aniso;
+    return new THREE.Mesh(
+      new THREE.PlaneGeometry(0.24, 0.56),
+      new THREE.MeshStandardMaterial({ map: vt, roughness: 0.45, side: THREE.DoubleSide })
+    );
+  };
+  const mottoPairs: [string, string][] = [['文明', '和谐'], ['自由', '平等'], ['公正', '法治'], ['诚信', '友善']];
+  for (let i = 0; i < 5; i++) {
+    const tx = -0.75 - i * 1.48;
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.05, 1.35), steelMat);
+    ped.position.set(tx, 0.525, 0.15);
+    ped.castShadow = true;
+    const pedTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 1.38), mats.blackIronFence);
+    pedTop.position.set(tx, 1.06, 0.15);
+    gg.add(ped, pedTop);
+
+    // Vertical facial-recognition terminal pole + black screen facing street (-Z)
+    if (i < 4) {
+      const scanPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6), steelMat);
+      scanPole.position.set(tx, 1.32, 0.12);
+      const scanHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.30, 0.07), mats.blackIronFence);
+      scanHead.position.set(tx, 1.60, 0.10);
+      scanHead.rotation.x = 0.18;
+      // Core values portrait red placard mounted cleanly on front face (-Z) of turnstile pedestal
+      const sign = makeCoreValuePlacard(mottoPairs[i][0], mottoPairs[i][1]);
+      sign.position.set(tx, 0.56, -0.54);
+      sign.rotation.y = Math.PI;
+      gg.add(scanPole, scanHead, sign);
+    }
+
+    // Stainless swing rail / picket divider inside far-right gate lane
+    if (i === 3) {
+      const railBar = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 0.06), steelMat);
+      railBar.position.set(tx - 0.74, 0.85, 0.15);
+      const railLow = railBar.clone(); railLow.position.y = 0.32;
+      gg.add(railBar, railLow);
+      for (let b = 0; b < 5; b++) {
+        const picket = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.54, 6), steelMat);
+        picket.position.set(tx - 0.28 - b * 0.23, 0.58, 0.15);
+        gg.add(picket);
+      }
+    }
+  }
+
+  // 7. Two large beige square double-tiered market umbrellas sheltering the turnstiles
+  const umbClothMat = new THREE.MeshStandardMaterial({ color: 0xcdc4b2, roughness: 0.88, side: THREE.DoubleSide });
+  for (const ux of [-1.85, -4.65]) {
+    const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.75, 8), mats.blackIronFence);
+    uPole.position.set(ux, 1.38, 1.05);
+    const uBase = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.55), mats.graniteMonument);
+    uBase.position.set(ux, 0.06, 1.05);
+    const uCanopy = new THREE.Mesh(new THREE.ConeGeometry(2.05, 0.62, 4), umbClothMat);
+    uCanopy.position.set(ux, 2.66, 1.05);
+    uCanopy.rotation.y = Math.PI * 0.25;
+    uCanopy.castShadow = true;
+    const uTierTop = new THREE.Mesh(new THREE.ConeGeometry(0.88, 0.28, 4), umbClothMat);
+    uTierTop.position.set(ux, 2.98, 1.05);
+    uTierTop.rotation.y = Math.PI * 0.25;
+    gg.add(uPole, uBase, uCanopy, uTierTop);
+  }
+
+  // 8. Granite sphere bollards (石球) along turnstile apron
+  for (const bxBall of [-1.55, -3.95, -6.15]) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), mats.graniteMonument);
+    ball.position.set(bxBall, 0.26, -1.15);
+    ball.castShadow = true;
+    const bPad = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.08, 12), mats.curbStone);
+    bPad.position.set(bxBall, 0.04, -1.15);
+    gg.add(ball, bPad);
+  }
+
+  // Paved pedestrian apron connecting turnstiles & booth interior back to campus road R_mid_cross (+Z)
+  const rearWalk = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 5.2).rotateX(-Math.PI / 2), mats.plazaGranite);
+  rearWalk.position.set(-1.6, 0.02, 4.6);
+  rearWalk.receiveShadow = true;
+  gg.add(rearWalk);
 }

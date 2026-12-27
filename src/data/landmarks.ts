@@ -49,12 +49,12 @@ export const LANDMARKS: LandmarkPreset[] = [
     target: [184, 4, -188],
   },
   {
-    id: 'canyon',
+    id: 'overview',
     key: '6',
-    name: '观峡',
+    name: '全景',
     mode: 'drone',
-    pos: [-225, 62, 195],
-    target: [-350, -25, 110],
+    pos: [38, 285, 625],
+    target: [42, 6, -5],
   },
 ];
 

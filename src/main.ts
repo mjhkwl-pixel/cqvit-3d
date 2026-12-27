@@ -54,17 +54,21 @@ async function bootstrap() {
   setProgress(45, '正在生成材质与大气天空…');
   const mats = createPbrLibrary(rig.maxAniso);
   let liveWorld: ReturnType<typeof buildFoliageAndProps> | null = null;
+  let sportsSetNight: ((n: number) => void) | null = null;
 
   const sky = createSkySystem(rig, (night) => {
     mats.setNightFactor(night);
+    sportsSetNight?.(night);
     liveWorld?.setNightFactor(night);
   });
 
-  setProgress(62, '正在构建峡谷地形与卫星地表…');
-  await buildTerrains(rig.scene, heightfield, satBounds, rig.maxAniso);
+  setProgress(62, '正在构建校园地形与边界底座…');
+  const terrain = await buildTerrains(rig.scene, heightfield, satBounds, rig.maxAniso);
 
   setProgress(76, '正在建造校园建筑与运动场…');
-  const { flags, getSurfaceY } = buildSportsPlazasRoads(rig.scene, heightfield, osmRoads, mats, rig.maxAniso);
+  const { flags, getSurfaceY, setNightFactor: setSportsNight } = buildSportsPlazasRoads(rig.scene, heightfield, osmRoads, mats, rig.maxAniso);
+  sportsSetNight = setSportsNight;
+  sportsSetNight(sky.getNightFactor());
   const { solarAnchors, acAnchors } = buildAllBuildings(rig.scene, heightfield, mats, rig.maxAniso);
 
   setProgress(90, '正在种植植被与初始化交互…');
@@ -88,6 +92,7 @@ async function bootstrap() {
       if (lm) controller.jumpToLandmark(lm, false);
     },
     onZoom: (dir) => controller.zoomBy(dir, 140),
+    onVertical: (dir) => controller.setVerticalInput(dir),
     onJumpPoint: (wx, wz) => controller.jumpToPoint(wx, wz),
   });
   hud.setLabelsVisible(labels.isVisible());
@@ -172,7 +177,9 @@ async function bootstrap() {
     const t = now * 0.001;
     const playerPos = controller.update(dt);
     sky.update(t, playerPos);
-    rig.updateShadowFollow(playerPos, controller.mode);
+    terrain.update(t);
+    const altAboveGround = Math.max(0, playerPos.y - heightfield.getHeight(playerPos.x, playerPos.z));
+    rig.updateShadowFollow(playerPos, controller.mode, altAboveGround);
     liveWorld?.update(t, dt);
 
     // Subtle rippling flags at South Ceremonial Plaza
